@@ -23,6 +23,7 @@ import platform
 import re
 import shutil
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -506,6 +507,14 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind() calls socket.getfqdn(), a reverse DNS lookup that can block
+        # for many seconds on macOS. server_name is never used, so skip it.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
 
 
 def resolve_bind(addr: str) -> str:

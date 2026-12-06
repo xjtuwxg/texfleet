@@ -199,7 +199,7 @@ class Server(TempTree):
             self.ready.set()
         self.thread = threading.Thread(target=server.serve, args=(cfg, True, on_ready), daemon=True)
         self.thread.start()
-        self.assertTrue(self.ready.wait(5))
+        self.assertTrue(self.ready.wait(20), "server did not start")
 
     def req(self, method, path, body=None, headers=None, auth=True):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
