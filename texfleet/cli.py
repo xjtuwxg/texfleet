@@ -1,4 +1,4 @@
-"""Command line: texd serve | open | url | ensure | stop | deploy | add-machine | install | service."""
+"""Command line: texfleet serve | open | url | ensure | stop | deploy | add-machine | install | service."""
 
 from __future__ import annotations
 
@@ -13,23 +13,23 @@ import sys
 import time
 import urllib.request
 
-from texd import __version__
-from texd.config import (get_token, home_dir, load_config, norm, path_in_home, read_json,
+from texfleet import __version__
+from texfleet.config import (get_token, home_dir, load_config, norm, path_in_home, read_json,
                          save_config)
 
 USAGE = """\
-texd: a lightweight web editor for LaTeX papers on your local and remote machines.
+texfleet: a lightweight web editor for LaTeX papers on your local and remote machines.
 
-  texd serve [--port N] [--bind ADDR]... [--root DIR]...   run the server in the foreground
-  texd open                                start in the background if needed, open the browser
-  texd url                                 print the URL (with access token) of the running server
-  texd stop                                stop the background server
-  texd add-machine NAME --ssh HOST         add a remote machine reached over ssh (or --url URL)
-  texd deploy HOST                         copy this texd to HOST:~/.local/bin/texd over ssh
-  texd install [DIR]                       install this texd as DIR/texd (default ~/.local/bin)
-  texd service install                     start texd at login (systemd user unit / launchd)
-  texd ensure                              (used over ssh) start if needed, print port and token
-  texd version
+  texfleet serve [--port N] [--bind ADDR]... [--root DIR]...   run the server in the foreground
+  texfleet open                                start in the background if needed, open the browser
+  texfleet url                                 print the URL (with access token) of the running server
+  texfleet stop                                stop the background server
+  texfleet add-machine NAME --ssh HOST         add a remote machine reached over ssh (or --url URL)
+  texfleet deploy HOST                         copy this texfleet to HOST:~/.local/bin/texfleet over ssh
+  texfleet install [DIR]                       install this texfleet as DIR/texfleet (default ~/.local/bin)
+  texfleet service install                     start texfleet at login (systemd user unit / launchd)
+  texfleet ensure                              (used over ssh) start if needed, print port and token
+  texfleet version
 
 Config: %s/config.json
 """
@@ -65,14 +65,14 @@ def _connect_host(info: dict) -> str:
 
 
 def _self_argv() -> list:
-    """How to re-run this texd (from a zipapp or from the source tree)."""
-    loader = getattr(sys.modules["texd"], "__loader__", None)
+    """How to re-run this texfleet (from a zipapp or from the source tree)."""
+    loader = getattr(sys.modules["texfleet"], "__loader__", None)
     archive = getattr(loader, "archive", None)
     if archive:
         return [sys.executable, archive]
     src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return [sys.executable, "-c", f"import sys; sys.path.insert(0, {src!r}); "
-                                  "from texd.cli import main; main()"]
+                                  "from texfleet.cli import main; main()"]
 
 
 def _start_background() -> dict:
@@ -85,7 +85,7 @@ def _start_background() -> dict:
         if info:
             return info
         time.sleep(0.15)
-    raise SystemExit(f"texd did not start; see {path_in_home('server.log')}")
+    raise SystemExit(f"texfleet did not start; see {path_in_home('server.log')}")
 
 
 def _stop(info: dict) -> None:
@@ -104,7 +104,7 @@ def _stop(info: dict) -> None:
 def ensure() -> dict:
     info = _running()
     if info and info.get("live_version") != __version__:
-        _stop(info)          # an older texd after `texd deploy`: replace it
+        _stop(info)          # an older texfleet after `texfleet deploy`: replace it
         info = None
     if not info:
         info = _start_background()
@@ -133,8 +133,8 @@ def cmd_serve(args) -> None:
         cfg["name"] = args.name
     info = _running()
     if info and int(info["port"]) == int(cfg["port"]):
-        raise SystemExit(f"texd is already running on port {info['port']} (pid {info['pid']}); "
-                         "`texd stop` first")
+        raise SystemExit(f"texfleet is already running on port {info['port']} (pid {info['pid']}); "
+                         "`texfleet stop` first")
 
     def term(*_):
         raise KeyboardInterrupt
@@ -144,7 +144,7 @@ def cmd_serve(args) -> None:
         if args.open:
             _open_browser(f"http://{binds[0]}:{port}/?token={token}")
 
-    from texd.server import serve
+    from texfleet.server import serve
     serve(cfg, quiet=args.quiet, on_ready=ready)
 
 
@@ -166,7 +166,7 @@ def cmd_open(_args) -> None:
 def cmd_url(_args) -> None:
     info = _running()
     if not info:
-        raise SystemExit("texd is not running (start it with `texd open` or `texd serve`)")
+        raise SystemExit("texfleet is not running (start it with `texfleet open` or `texfleet serve`)")
     for b in info.get("binds", []):
         print(f"http://{'127.0.0.1' if b == '0.0.0.0' else b}:{info['port']}/?token={get_token()}")
 
@@ -174,17 +174,17 @@ def cmd_url(_args) -> None:
 def cmd_stop(_args) -> None:
     info = _running()
     if not info:
-        print("texd is not running")
+        print("texfleet is not running")
         return
     _stop(info)
-    print(f"stopped texd (pid {info['pid']})")
+    print(f"stopped texfleet (pid {info['pid']})")
 
 
 def cmd_deploy(args) -> None:
-    from texd.remote import Machine, package_bytes
+    from texfleet.remote import Machine, package_bytes
     m = Machine({"name": args.host, "ssh": args.host, "command": args.command})
     print(m.deploy(package_bytes()))
-    print(f"installed texd on {args.host}:{args.command}")
+    print(f"installed texfleet on {args.host}:{args.command}")
 
 
 def cmd_add_machine(args) -> None:
@@ -204,14 +204,19 @@ def cmd_add_machine(args) -> None:
     machines.append(spec)
     cfg["machines"] = machines
     save_config(cfg)
-    print(f"added {args.name}; restart texd (`texd stop && texd open`) to pick it up")
+    print(f"added {args.name}; restart texfleet (`texfleet stop && texfleet open`) to pick it up")
 
 
 def cmd_install(args) -> None:
-    from texd.remote import package_bytes
+    from texfleet.remote import package_bytes
     d = os.path.expanduser(args.dir)
     os.makedirs(d, exist_ok=True)
-    dst = os.path.join(d, "texd")
+    dst = os.path.join(d, "texfleet")
+    import zipfile
+    if os.path.exists(dst) and not zipfile.is_zipfile(dst) and not args.force:
+        # e.g. the launcher script of a pip/pipx/uv installation: leave it alone.
+        raise SystemExit(f"{dst} exists and is not a texfleet zipapp (installed with pip, pipx "
+                         "or uv?); use --force to replace it")
     data = package_bytes()
     tmp = dst + ".tmp"
     with open(tmp, "wb") as f:
@@ -224,12 +229,17 @@ def cmd_install(args) -> None:
 
 
 def cmd_service(args) -> None:
-    exe = os.path.expanduser("~/.local/bin/texd")
+    import shutil
+    import zipfile
+    exe = shutil.which("texfleet") or os.path.expanduser("~/.local/bin/texfleet")
     if not os.path.exists(exe):
-        raise SystemExit(f"{exe} not found; run `texd install` first")
-    py = sys.executable
+        raise SystemExit("texfleet is not on PATH; install it (pipx/uv tool install texfleet, "
+                         "or `texfleet install`) first")
+    exe = os.path.realpath(exe)
+    # A zipapp runs through this interpreter; a pip/uv launcher script runs as is.
+    argv = ([sys.executable, exe] if zipfile.is_zipfile(exe) else [exe]) + ["serve", "--quiet"]
     if platform.system() == "Darwin":
-        plist = os.path.expanduser("~/Library/LaunchAgents/dev.texd.plist")
+        plist = os.path.expanduser("~/Library/LaunchAgents/dev.texfleet.plist")
         if args.action == "uninstall":
             subprocess.run(["launchctl", "unload", plist])
             if os.path.exists(plist):
@@ -242,9 +252,9 @@ def cmd_service(args) -> None:
             f.write(f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>dev.texd</string>
+  <key>Label</key><string>dev.texfleet</string>
   <key>ProgramArguments</key><array>
-    <string>{py}</string><string>{exe}</string><string>serve</string><string>--quiet</string>
+    {"".join(f"<string>{a}</string>" for a in argv)}
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -260,9 +270,9 @@ def cmd_service(args) -> None:
         print(f"installed and loaded {plist}")
         return
     unit_dir = os.path.expanduser("~/.config/systemd/user")
-    unit = os.path.join(unit_dir, "texd.service")
+    unit = os.path.join(unit_dir, "texfleet.service")
     if args.action == "uninstall":
-        subprocess.run(["systemctl", "--user", "disable", "--now", "texd"])
+        subprocess.run(["systemctl", "--user", "disable", "--now", "texfleet"])
         if os.path.exists(unit):
             os.remove(unit)
         print(f"removed {unit}")
@@ -270,11 +280,11 @@ def cmd_service(args) -> None:
     os.makedirs(unit_dir, exist_ok=True)
     with open(unit, "w") as f:
         f.write(f"""[Unit]
-Description=texd LaTeX web editor
+Description=texfleet LaTeX web editor
 After=network-online.target
 
 [Service]
-ExecStart={shlex.quote(py)} {shlex.quote(exe)} serve --quiet
+ExecStart={" ".join(shlex.quote(a) for a in argv)}
 Environment=PATH={os.environ.get('PATH', '/usr/bin:/bin')}
 Restart=on-failure
 
@@ -282,18 +292,18 @@ Restart=on-failure
 WantedBy=default.target
 """)
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-    subprocess.run(["systemctl", "--user", "enable", "--now", "texd"], check=True)
-    print(f"installed {unit} and started it (systemctl --user status texd)")
+    subprocess.run(["systemctl", "--user", "enable", "--now", "texfleet"], check=True)
+    print(f"installed {unit} and started it (systemctl --user status texfleet)")
 
 
 def main(argv=None) -> None:
     argv = sys.argv[1:] if argv is None else argv
-    if sys.version_info < (3, 8):
-        raise SystemExit("texd needs Python 3.8 or newer")
+    if sys.version_info < (3, 9):
+        raise SystemExit("texfleet needs Python 3.9 or newer")
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(USAGE % home_dir())
         return
-    p = argparse.ArgumentParser(prog="texd", add_help=True)
+    p = argparse.ArgumentParser(prog="texfleet", add_help=True)
     sub = p.add_subparsers(dest="cmd")
     s = sub.add_parser("serve")
     s.add_argument("--port", type=int)
@@ -310,22 +320,23 @@ def main(argv=None) -> None:
     sub.add_parser("version")
     d = sub.add_parser("deploy")
     d.add_argument("host")
-    d.add_argument("--command", default="~/.local/bin/texd", help="install path on the remote")
+    d.add_argument("--command", default="~/.local/bin/texfleet", help="install path on the remote")
     a = sub.add_parser("add-machine")
     a.add_argument("name")
     a.add_argument("--ssh")
     a.add_argument("--url")
     a.add_argument("--token")
-    a.add_argument("--command", help="texd path on the remote (default ~/.local/bin/texd)")
+    a.add_argument("--command", help="texfleet path on the remote (default ~/.local/bin/texfleet)")
     i = sub.add_parser("install")
     i.add_argument("dir", nargs="?", default="~/.local/bin")
+    i.add_argument("--force", action="store_true", help="replace an existing non-zipapp texfleet")
     sv = sub.add_parser("service")
     sv.add_argument("action", choices=["install", "uninstall"])
     args = p.parse_args(argv)
     {"serve": cmd_serve, "open": cmd_open, "url": cmd_url, "stop": cmd_stop,
      "ensure": cmd_ensure, "deploy": cmd_deploy, "add-machine": cmd_add_machine,
      "install": cmd_install, "service": cmd_service,
-     "version": lambda _a: print(f"texd {__version__}")}[args.cmd](args)
+     "version": lambda _a: print(f"texfleet {__version__}")}[args.cmd](args)
 
 
 if __name__ == "__main__":

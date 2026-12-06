@@ -1,12 +1,12 @@
 """Configuration, persistent UI state and the access token.
 
-Everything lives in one directory: $TEXD_HOME, else $XDG_CONFIG_HOME/texd, else ~/.config/texd.
+Everything lives in one directory: $TEXFLEET_HOME, else $XDG_CONFIG_HOME/texfleet, else ~/.config/texfleet.
 
     config.json   user-edited settings (roots, port, bind addresses, remote machines)
-    state.json    written by texd (pinned / manually added / hidden projects)
+    state.json    written by texfleet (pinned / manually added / hidden projects)
     token         random access token, mode 0600
     server.json   pid, port and addresses of the running server
-    server.log    output of a server started in the background by `texd ensure`
+    server.log    output of a server started in the background by `texfleet ensure`
 """
 
 from __future__ import annotations
@@ -23,15 +23,15 @@ DEFAULT_PORT = 7878
 IGNORED_DIRS = {
     ".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", ".tox",
     ".mypy_cache", ".pytest_cache", ".ruff_cache", ".cache", ".idea", ".vscode",
-    ".ipynb_checkpoints", "site-packages", ".eggs", "target", ".next", ".texd-trash",
+    ".ipynb_checkpoints", "site-packages", ".eggs", "target", ".next", ".texfleet-trash",
 }
 
 
 def home_dir() -> str:
-    d = os.environ.get("TEXD_HOME")
+    d = os.environ.get("TEXFLEET_HOME")
     if not d:
         base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-        d = os.path.join(base, "texd")
+        d = os.path.join(base, "texfleet")
     os.makedirs(d, mode=0o700, exist_ok=True)
     return d
 

@@ -67,7 +67,7 @@ export class Workspace {
     this.home = this.machineInfo.home;
     this.papers = info.papers;
     rememberRecent(this.machine, this.project, info.name);
-    document.title = `${info.name} · texd`;
+    document.title = `${info.name} · texfleet`;
     this.buildDom();
     this.app.setCrumbs([
       { label: this.machine, href: '#/' },
@@ -1046,7 +1046,7 @@ export class Workspace {
   }
 
   async deletePath(path) {
-    if (!(await confirmBox(`Delete ${basename(path)}?`, `It will be moved to texd's trash folder (${tildify(path, this.home)}).`, 'Delete', true))) return;
+    if (!(await confirmBox(`Delete ${basename(path)}?`, `It will be moved to texfleet's trash folder (${tildify(path, this.home)}).`, 'Delete', true))) return;
     try {
       const r = await this.api.post('/delete', { path, project: this.project });
       const t = this.tabByPath(path);

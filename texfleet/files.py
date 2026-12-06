@@ -8,7 +8,7 @@ import re
 import shutil
 import time
 
-from texd.config import IGNORED_DIRS, norm
+from texfleet.config import IGNORED_DIRS, norm
 
 MAX_TEXT = 8 * 1024 * 1024          # largest file opened in the editor
 MAX_SEARCH_FILE = 2 * 1024 * 1024   # larger files are skipped by search
@@ -85,7 +85,7 @@ def list_dir(path: str) -> list:
     except PermissionError:
         raise FsError(403, f"permission denied: {path}")
     for name in names:
-        if name in (".git", ".DS_Store", ".texd-trash"):
+        if name in (".git", ".DS_Store", ".texfleet-trash"):
             continue
         full = os.path.join(path, name)
         try:
@@ -169,7 +169,7 @@ def rename(src: str, dst: str) -> None:
 
 
 def delete(path: str, trash_root: str) -> str:
-    """Move a file or directory into texd's trash folder rather than deleting it outright."""
+    """Move a file or directory into texfleet's trash folder rather than deleting it outright."""
     if not os.path.lexists(path):
         raise FsError(404, "no such file")
     trash = os.path.join(trash_root, time.strftime("%Y%m%d-%H%M%S"))

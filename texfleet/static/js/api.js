@@ -8,7 +8,7 @@ let onUnauthorized = null;
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
 async function request(method, url, body, opts = {}) {
-  const init = { method, headers: { 'X-Texd': '1' }, credentials: 'same-origin' };
+  const init = { method, headers: { 'X-Texfleet': '1' }, credentials: 'same-origin' };
   if (body !== undefined) {
     if (body instanceof Blob || body instanceof ArrayBuffer) init.body = body;
     else { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }

@@ -76,8 +76,8 @@ export function tildify(p, home) {
 export const ext = (p) => { const b = basename(p); const i = b.lastIndexOf('.'); return i > 0 ? b.slice(i + 1).toLowerCase() : ''; };
 
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem('texd.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('texd.' + k, JSON.stringify(v)); } catch (e) { /* quota */ } },
+  get(k, d) { try { const v = localStorage.getItem('texfleet.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('texfleet.' + k, JSON.stringify(v)); } catch (e) { /* quota */ } },
 };
 
 // ---------------------------------------------------------------- modal dialogs

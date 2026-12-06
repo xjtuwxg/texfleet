@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>texd</title>
+<title>texfleet</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/vendor/codemirror/codemirror.bundle.css?v=__VERSION__">
 <link rel="stylesheet" href="/static/app.css?v=__VERSION__">
@@ -11,7 +11,7 @@
   // Apply the theme before first paint to avoid a flash.
   (function () {
     var t = null;
-    try { t = JSON.parse(localStorage.getItem('texd.settings') || '{}').theme; } catch (e) {}
+    try { t = JSON.parse(localStorage.getItem('texfleet.settings') || '{}').theme; } catch (e) {}
     if (!t || t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     document.documentElement.dataset.theme = t;
   })();
@@ -19,7 +19,7 @@
 </head>
 <body>
 <header id="topbar">
-  <a id="brand" href="#/" title="All machines and projects">texd</a>
+  <a id="brand" href="#/" title="All machines and projects">texfleet</a>
   <nav id="crumbs"></nav>
   <div id="topbar-actions"></div>
   <button id="settings-btn" class="icon-btn" title="Settings">⚙</button>

@@ -6,11 +6,11 @@ URL layout
   /auth                   POST {"token"} -> sets the session cookie
   /api/...                this machine's API
   /hub/machines           this machine plus configured remote machines
-  /hub/deploy/<name>      copy this texd to a remote machine over ssh
+  /hub/deploy/<name>      copy this texfleet to a remote machine over ssh
   /m/<machine>/api/...    the API of <machine> (this one, or proxied to a remote)
 
 Every /api, /hub and /m request needs the token (cookie or "Authorization: Bearer").
-Every POST also needs the "X-Texd: 1" header, which a cross-site form cannot send.
+Every POST also needs the "X-Texfleet: 1" header, which a cross-site form cannot send.
 """
 
 from __future__ import annotations
@@ -30,10 +30,10 @@ import urllib.parse
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from texd import __version__, files, latex, projects
-from texd.config import State, get_token, path_in_home, write_json
-from texd.files import FsError
-from texd.remote import Hub, RemoteError, package_bytes
+from texfleet import __version__, files, latex, projects
+from texfleet.config import State, get_token, path_in_home, write_json
+from texfleet.files import FsError
+from texfleet.remote import Hub, RemoteError, package_bytes
 
 MAX_BODY = 64 * 1024 * 1024
 
@@ -66,7 +66,7 @@ class App:
         self.hub = Hub(cfg)
         self.started = time.time()
         self._static_cache = {}
-        self.cookie = f"texd_{cfg.get('port', 7878)}"
+        self.cookie = f"texfleet_{cfg.get('port', 7878)}"
 
     # ------------------------------------------------------------ helpers
 
@@ -79,7 +79,7 @@ class App:
         if ".." in rel.split("/"):
             return None
         try:
-            data = pkgutil.get_data("texd", "static/" + rel)
+            data = pkgutil.get_data("texfleet", "static/" + rel)
         except (OSError, ValueError):
             data = None
         if data is not None and "vendor/" in rel:
@@ -251,7 +251,7 @@ class App:
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = f"texd/{__version__}"
+    server_version = f"texfleet/{__version__}"
     app: App = None  # set by make_handler
     quiet = True
 
@@ -358,9 +358,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authed():
                 self.close_connection_if_body(method)
                 return self.send_json(401, {"error": "unauthorized"})
-            if method == "POST" and self.headers.get("X-Texd") != "1":
+            if method == "POST" and self.headers.get("X-Texfleet") != "1":
                 self.close_connection_if_body(method)
-                return self.send_json(403, {"error": "missing X-Texd header"})
+                return self.send_json(403, {"error": "missing X-Texfleet header"})
             if path.startswith("/m/"):
                 _, _, rest = path.partition("/m/")
                 name, _, sub = rest.partition("/")
@@ -481,8 +481,8 @@ class Handler(BaseHTTPRequestHandler):
         return f"{self.app.cookie}={tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000"
 
     def handle_auth(self) -> None:
-        if self.headers.get("X-Texd") != "1":
-            return self.send_json(403, {"error": "missing X-Texd header"})
+        if self.headers.get("X-Texfleet") != "1":
+            return self.send_json(403, {"error": "missing X-Texfleet header"})
         body = self.json_body("POST")
         tok = str(body.get("token", "")).strip()
         if not self.app.check_token(tok):
@@ -538,7 +538,7 @@ def serve(cfg: dict, quiet: bool = False, on_ready=None) -> None:
             raise SystemExit(f"cannot listen on {addr}:{port}: {e}")
         port = srv.server_address[1]
         servers.append(srv)
-    app.cookie = f"texd_{port}"
+    app.cookie = f"texfleet_{port}"
     cfg["port"] = port
     info = {"pid": os.getpid(), "port": port, "binds": binds, "version": __version__,
             "name": app.name}
@@ -549,7 +549,7 @@ def serve(cfg: dict, quiet: bool = False, on_ready=None) -> None:
         t.start()
         threads.append(t)
     if not quiet:
-        print(f"texd {__version__} serving {app.name} (roots: {', '.join(cfg['roots'])})")
+        print(f"texfleet {__version__} serving {app.name} (roots: {', '.join(cfg['roots'])})")
         for addr in binds:
             print(f"  http://{addr}:{port}/?token={app.token}")
         if app.hub.machines:

@@ -1,4 +1,4 @@
-// texd UI entry point: routing between the dashboard and project workspaces, settings, login.
+// texfleet UI entry point: routing between the dashboard and project workspaces, settings, login.
 
 import { hub, setUnauthorizedHandler } from './api.js';
 import { Home } from './home.js';
@@ -114,9 +114,9 @@ class App {
         location.reload();
       } catch (ex) { err.textContent = ex.message; }
     } },
-    h('h3', null, 'texd: sign in'),
-    h('p', null, 'Paste the access token. On the server, ', h('code', null, 'texd url'), ' prints a link that signs you in, and ',
-      h('code', null, 'cat ~/.config/texd/token'), ' shows the token.'),
+    h('h3', null, 'texfleet: sign in'),
+    h('p', null, 'Paste the access token. On the server, ', h('code', null, 'texfleet url'), ' prints a link that signs you in, and ',
+      h('code', null, 'cat ~/.config/texfleet/token'), ' shows the token.'),
     input, err, h('div', { class: 'dialog-buttons' }, h('button', { type: 'submit', class: 'primary' }, 'Sign in')));
     clear(this.view);
     modal(form, { onClose: () => { this.loggingIn = false; } });
@@ -125,5 +125,5 @@ class App {
 }
 
 const app = new App();
-window.texd = app;
+window.texfleet = app;
 app.start().catch((e) => toast(e.message, 'error'));

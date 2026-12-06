@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "texfleet"
+dynamic = ["version"]
+description = "A lightweight web editor for LaTeX papers on your local and remote machines: browse projects, edit, compile and preview with SyncTeX, over ssh or Tailscale."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE", "texfleet/static/vendor/*/LICENSE"]
+authors = [{ name = "Xiaoguang Wang" }]
+keywords = ["latex", "tex", "editor", "synctex", "pdf", "ssh", "tailscale", "research", "paper", "remote"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Web Environment",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Text Editors",
+  "Topic :: Text Processing :: Markup :: LaTeX",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/xjtuwxg/texfleet"
+Documentation = "https://github.com/xjtuwxg/texfleet#readme"
+Issues = "https://github.com/xjtuwxg/texfleet/issues"
+Changelog = "https://github.com/xjtuwxg/texfleet/releases"
+
+[project.scripts]
+texfleet = "texfleet.cli:main"
+
+[tool.hatch.version]
+path = "texfleet/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["texfleet"]
+
+[tool.hatch.build.targets.sdist]
+include = ["texfleet", "tests", "scripts", "docs", "README.md", "LICENSE", "Makefile"]
+exclude = ["docs/images"]

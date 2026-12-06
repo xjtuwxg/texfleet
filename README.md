@@ -1,217 +1,176 @@
-# texd
+<div align="center">
 
-A lightweight web editor and project browser for LaTeX papers that live on your
-dev machines. Open a browser on your MacBook, pick a machine and a project, edit
-the paper, compile it on the machine that has TeX, and read the PDF next to the
-source, with SyncTeX jumps in both directions.
+# texfleet
 
-texd is built for the "research repo + AI agent writes the paper" workflow:
+**Your LaTeX papers on every machine, in one browser tab.**
 
-- **Dashboard over all machines.** Every machine's projects (git repos and paper
-  folders), their LaTeX documents, git branch and dirty state, and the tmux
-  sessions running inside them (click one to copy `ssh -t host tmux attach -t …`).
-- **Editor.** CodeMirror with LaTeX highlighting, tabs, autosave, browser spell
-  check, optional Vim keys, quick open (`⌘P`), project search, and an outline
-  with `\todo`/`\TODO`/`\pending` items.
-- **Agent-friendly.** Files changed on disk are reloaded in place, keeping your
-  cursor, and the changed lines flash. If you had unsaved edits you get
-  Compare / Use disk / Overwrite instead of a silent clobber. When any file of
-  the paper changes on disk, the PDF is rebuilt automatically (toggle in Settings).
-- **Build and preview.** `latexmk` (or your own command) runs on the machine that
-  holds the project. The log is parsed into a clickable Problems list with gutter
-  markers. pdf.js renders the PDF with text selection and working links;
-  `⌘J` shows the cursor's line in the PDF, and double-clicking the PDF opens the source line.
-- **Data and figures too.** CSV/TSV files open as tables, images inline,
-  `git diff` per file, and drag-and-drop upload into the tree.
-- **Lightweight.** Python 3.8+ standard library only. No pip install, no Node at
-  runtime. One ~800 KB file (`texd`) that runs on Linux and macOS (system
-  `/usr/bin/python3` is fine).
+Browse projects across your servers, edit the paper, compile it where TeX lives,<br>
+and read the PDF side by side, with two-way SyncTeX. Built for research repos where an AI agent co-writes the paper.
 
-## How it fits together
+[![PyPI](https://img.shields.io/pypi/v/texfleet?color=2f5d8a)](https://pypi.org/project/texfleet/)
+[![Python](https://img.shields.io/pypi/pyversions/texfleet?color=2f5d8a)](https://pypi.org/project/texfleet/)
+[![Tests](https://github.com/xjtuwxg/texfleet/actions/workflows/test.yml/badge.svg)](https://github.com/xjtuwxg/texfleet/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2f5d8a)](https://github.com/xjtuwxg/texfleet/blob/main/LICENSE)
 
+**English** · [简体中文](https://github.com/xjtuwxg/texfleet/blob/main/docs/README.zh-CN.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/workspace-dark.jpg">
+  <img alt="texfleet workspace: file tree, LaTeX editor and PDF preview with a SyncTeX highlight" src="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/workspace-light.jpg" width="100%">
+</picture>
+
+</div>
+
+## Highlights
+
+- **One dashboard for all your machines.** Projects on your laptop, lab server and GPU box, with
+  their papers, git status, and the tmux sessions working in them.
+- **Write where the data is.** Edit and compile on the remote machine over `ssh` (Tailscale names work).
+  Nothing is exposed to the network, and nothing has to be installed by hand on the remote.
+- **Live with your AI agent.** Edits made on disk appear in place with the changed lines highlighted.
+  Conflicts with your unsaved edits are caught, not overwritten, and the PDF rebuilds when paper files change.
+- **A real LaTeX loop.** `latexmk` builds, a clickable problems list, `⌘J` to find the cursor in the PDF,
+  and double-click the PDF to jump back to the source.
+- **Tiny.** Pure Python standard library, ~800 KB, no Node and no database. Runs on Linux and macOS.
+
+## Install
+
+```sh
+uv tool install texfleet          # or: pipx install texfleet   ·   pip install texfleet
 ```
- MacBook browser ──► texd (hub) ──ssh -L tunnel──► texd on cs-mir  (latexmk, synctex)
-   localhost:7878     │          └─ssh -L tunnel──► texd on dev
-                      └─ also serves the Mac's own folders, if you want
+
+Prefer a single file? Every [release](https://github.com/xjtuwxg/texfleet/releases) ships a standalone zipapp:
+
+```sh
+curl -fLo ~/.local/bin/texfleet https://github.com/xjtuwxg/texfleet/releases/latest/download/texfleet
+chmod +x ~/.local/bin/texfleet
 ```
 
-Every machine runs the same `texd`. The hub reaches each remote with
-`ssh HOST ~/.local/bin/texd ensure`, which starts texd there if it isn't running
-and returns its port and token. The hub then opens an `ssh -N -L` tunnel, so
-nothing listens on the network and every ssh alias works, including Tailscale
-MagicDNS names. If texd is missing on a machine, the dashboard offers
-**Install texd**, which copies the hub's own `texd` over ssh.
+Requires Python 3.9+. To compile papers, the machine that builds them needs TeX Live (`latexmk`, `synctex`).
 
 ## Quick start
 
-On **cs-mir** (or any Linux machine):
-
 ```sh
-cd ~/workspace/llm-ai/texd
-make install                 # -> ~/.local/bin/texd (a single zipapp file)
-texd serve --open            # or: texd open  (starts it in the background)
+texfleet open                           # start in the background and open the browser
 ```
 
-`texd serve` prints a URL containing the access token. Opening it once sets a
-cookie, so later visits don't need the token.
-
-On the **MacBook** (Apple silicon or Intel, nothing to compile):
+Add your other machines, then reload the dashboard:
 
 ```sh
-mkdir -p ~/.local/bin
-scp cs-mir:.local/bin/texd ~/.local/bin/texd      # the same file works on macOS
-texd add-machine cs-mir --ssh cs-mir
-texd add-machine dev --ssh dev
-texd open                                         # opens http://127.0.0.1:7878 in your browser
-texd service install                              # optional: start at login (launchd)
+texfleet add-machine lab --ssh lab-server       # any ssh alias or Tailscale hostname
+texfleet add-machine gpu --ssh gpu-box
+texfleet stop && texfleet open
 ```
 
-The Mac needs non-interactive ssh (keys or an agent) to the hosts, the same
-setup `ssh cs-mir true` already needs. texd on cs-mir and dev is started
-automatically, or installed from the dashboard if it is missing.
+If texfleet isn't installed on a remote, the dashboard offers **Install texfleet**, which copies itself over `ssh`.
 
-### Alternative: open cs-mir directly over Tailscale
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/dashboard-dark.jpg">
+  <img alt="texfleet dashboard listing projects on two machines" src="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/dashboard-light.jpg" width="100%">
+</picture>
+</div>
 
-Skip the Mac hub and let cs-mir listen on its Tailscale address as well:
+## How it works
 
-```sh
-texd serve --bind 127.0.0.1 --bind tailscale     # then browse to http://cs-mir:7878
+```
+ browser ──► texfleet (your laptop) ──ssh -L──► texfleet on lab-server   (edits, latexmk, synctex)
+               localhost:7878        └─ssh -L──► texfleet on gpu-box
 ```
 
-Only devices on your tailnet can reach it, and the token is still required.
-cs-mir can itself be the hub for dev (`texd add-machine dev --ssh dev` on cs-mir).
-Clipboard buttons need a secure context, so on a plain-http non-localhost origin
-texd falls back to `execCommand('copy')`.
+Every machine runs the same `texfleet`. Your local one starts the others with
+`ssh HOST texfleet ensure` and talks to them through `ssh -L` tunnels. You can also expose
+one server on your tailnet directly with `texfleet serve --bind 127.0.0.1 --bind tailscale`.
 
-## Configuration
+## Features
 
-`~/.config/texd/config.json` (all keys optional):
+| | |
+|---|---|
+| **Projects** | Git repos and paper folders found under your roots · pin, filter, add folders · git branch and changes · tmux sessions per project |
+| **Editor** | CodeMirror with LaTeX highlighting · tabs, autosave, spell check, Vim keys · quick open, project search · outline with `\todo` items and word count |
+| **Build** | `latexmk` with pdfLaTeX, XeLaTeX or LuaLaTeX, or your own command · errors and warnings mapped to files and lines |
+| **PDF** | pdf.js viewer with text selection and links · pinch zoom · SyncTeX in both directions |
+| **Data** | CSV/TSV as tables · images · per-file `git diff` · drag-and-drop upload |
+
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
+| macOS | Linux | |
+|---|---|---|
+| `⌘S` | `Ctrl-S` | save (and build) |
+| `⌘↵` | `Ctrl-Enter` | build (`⇧` forces a full rebuild) |
+| `⌘P` | `Ctrl-P` | go to file |
+| `⇧⌘F` | `Ctrl-Shift-F` | search project |
+| `⌘J` | `Ctrl-J` | show cursor position in the PDF |
+| `⌘/` · `⌘B` · `⌘I` | `Ctrl-/` · `Ctrl-B` · `Ctrl-I` | comment · `\textbf` · `\emph` |
+| double-click PDF | | jump to the source line |
+
+</details>
+
+<details>
+<summary><b>Configuration</b></summary>
+
+`~/.config/texfleet/config.json`. Every key is optional:
 
 ```json
 {
-  "name": "cs-mir",
+  "name": "laptop",
   "roots": ["~/workspace"],
   "port": 7878,
   "bind": ["127.0.0.1"],
-  "discover_depth": 3,
   "machines": [
-    {"name": "dev", "ssh": "dev"},
-    {"name": "gpu", "ssh": "gpu-box", "command": "/opt/texd/texd"},
-    {"name": "cs-mir-ts", "url": "http://cs-mir:7878", "token": "…"}
+    {"name": "lab", "ssh": "lab-server"},
+    {"name": "gpu", "ssh": "gpu-box", "command": "/opt/bin/texfleet"}
   ]
 }
 ```
 
-- `roots` are scanned for projects, and the API refuses paths outside them.
-  Folders added with **+ Add folder** are allowed too.
-- A **project** is a directory with `.git` or `.texd.json`, or a folder holding
-  a `.tex` file with `\documentclass`. A **paper** is any `.tex` file in a project
-  (up to 4 levels deep) that has `\documentclass`. Standalone figure previews are
-  listed separately.
-- Pins, added folders and hidden projects are stored in `state.json`. The token
-  is stored in `token`, and deleted files go to `trash/`, all in the same directory.
-
-Per-paper build settings go in `.texd.json` next to the main file:
+Per-paper build settings go in `.texfleet.json` next to the main `.tex` file:
 
 ```json
 { "engine": "lualatex", "args": ["-shell-escape"] }
 ```
 
-```json
-{ "papers": { "main.tex": { "command": "make" } } }
-```
+or `{ "command": "make" }` to run your own build. Add `-synctex=1` to a custom build
+command to keep source↔PDF jumps. Without a config file, texfleet runs
+`latexmk -pdf -synctex=1`, and `% !TeX program = xelatex` picks the engine.
 
-Without a command, texd runs
-`latexmk -pdf -interaction=nonstopmode -file-line-error -synctex=1 main.tex`.
-The engine comes from `% !TeX program = xelatex` or `.texd.json`. Any
-`latexmkrc` is honored. If you use a custom `command`, add `-synctex=1` to it
-to keep PDF/source jumping. A project-root `.texd.json` can also list papers
-explicitly: `{"papers": ["paper/acm/main.tex"]}`.
+Run `texfleet service install` to start texfleet at login (systemd user unit on Linux, launchd on macOS).
 
-## Keyboard
+</details>
 
-| Keys (⌘ on macOS, Ctrl elsewhere) | |
-|---|---|
-| ⌘S | save (and build, if "build on save" is on) |
-| ⌘↵ / ⇧⌘↵ | build / force full rebuild |
-| ⌘P | go to file |
-| ⇧⌘F | search the project |
-| ⌘J | show the cursor's position in the PDF |
-| double-click PDF | jump to the source line |
-| ⌘/ · ⌘B · ⌘I | comment · `\textbf{}` · `\emph{}` |
-| ⌘F / ⌥G | find / go to line (in the editor) |
-| pinch / ⌘-scroll on PDF | zoom |
+<details>
+<summary><b>Security</b></summary>
 
-## Organizing projects across machines
+- Listens on `127.0.0.1` by default and reaches remotes only through `ssh`.
+- Every request needs a random access token, sent as an HttpOnly, SameSite=Strict cookie or a Bearer header.
+  Write requests also need a custom header, which blocks cross-site requests.
+- File access is limited to your configured roots. Raw files are served with a sandboxing CSP.
+- Builds run `latexmk` as you. Shell escape stays off unless you enable it.
 
-A layout that works well with texd and with AI agents:
+</details>
 
-```
-~/workspace/<area>/<Project>/      one git repo per research project, on its "home" machine
-    AGENTS.md                      how to run code/evals and how to build the paper (`make -C paper/acm`)
-    <package>/ tests/ tools/       implementation
-    bench/ results/                evaluation inputs and outputs (big raw data git-ignored)
-    paper/<venue>/main.tex         one directory per paper version or venue (acm/, arxiv/, …)
-    paper/<venue>/sections/*.tex   one file per section, so agents and you edit different files
-    paper/<venue>/figures/ generated/   figures and tables generated from results/ by scripts
-```
+## Tips for research projects
 
-- **One home machine per project.** Keep the repo, its data, and its runs in
-  one place (e.g. cs-mir for the paper and evals, dev for experiments) and sync
-  through git, not by copying files. The dashboard shows each machine's projects
-  side by side, so you don't need the same project everywhere.
-- **Build where TeX is.** cs-mir has TeX Live and dev has none, so build papers
-  on cs-mir. On dev you can still browse and edit; building a paper there needs
-  TeX Live installed on dev.
-- **Name tmux sessions after projects** (`tmux new -s agentkey -c ~/workspace/…/AgentKey`).
-  The card then shows where an agent is running, and one click copies the attach command.
-- **Generated tables and figures** go in `paper/generated/` from a script over
-  `results/`, so the numbers in the paper can be regenerated, and agents
-  regenerate instead of hand-editing numbers.
-- **Pin** the 3–5 projects you are actively writing; everything else stays one
-  filter away.
-
-## Security model
-
-- Binds to `127.0.0.1` by default. Remote machines are reached through ssh
-  tunnels. Use `--bind tailscale` (or an explicit address) to expose a server.
-- Every API request needs the token, sent as an HttpOnly SameSite=Strict cookie
-  or `Authorization: Bearer`. POSTs also need an `X-Texd` header, which
-  cross-site pages cannot send. This matters on shared machines, where other
-  users can reach a localhost port.
-- File access is limited to the configured roots and added folders. Raw files
-  are served with a sandboxing CSP, so an uploaded SVG/HTML file can't run
-  script in the UI.
-- A build runs `latexmk` (or your configured command) as you. Shell escape stays
-  off unless you add it to `args`.
-
-## Commands
-
-```
-texd serve [--port N] [--bind ADDR|tailscale]... [--root DIR]... [--open]
-texd open | url | stop | version
-texd add-machine NAME --ssh HOST [--command PATH] | --url URL --token T
-texd deploy HOST            copy this texd to HOST:~/.local/bin/texd
-texd install [DIR]          install as DIR/texd (default ~/.local/bin)
-texd service install|uninstall     systemd user unit (Linux) / launchd agent (macOS)
-texd ensure                 used by the hub over ssh: start if needed, print port and token
-```
+- Keep one git repo per project on its **home machine**, the one with the data and the runs, and
+  put each paper version in its own folder: `paper/<venue>/main.tex` with one file per section.
+- **Name tmux sessions after projects.** The dashboard shows where each agent is running, and a
+  click copies the attach command.
+- Generate tables and figures from `results/` with scripts. Then neither you nor the agent
+  hand-edits numbers.
 
 ## Development
 
-```
-texd/                 Python package (stdlib only)
-  server.py           HTTP server, auth, routing, proxy to remotes
-  files.py            sandboxed file operations, search
-  projects.py         project/paper discovery, git, tmux
-  latex.py            builds, log parsing, SyncTeX, outline, word count
-  remote.py           hub: ssh tunnels, remote ensure/deploy, zipapp packaging
-  cli.py              command line
-  static/             UI: vanilla ES modules + vendored CodeMirror 5 and pdf.js 4 (legacy build)
-scripts/vendor.sh     re-fetch the vendored libraries
-tests/                python3 -m unittest discover -s tests   (works on Python 3.9+)
+```sh
+git clone https://github.com/xjtuwxg/texfleet && cd texfleet
+python3 -m texfleet serve --open     # run from source
+make test                            # python3 -m unittest discover -s tests
+make dist                            # build the single-file zipapp in dist/texfleet
 ```
 
-Run from the source tree with `python3 -m texd serve`. `make dist` builds
-`dist/texd`. During development the UI files are re-read on each request, so
-reload the browser to pick up changes. Restart the server after Python changes.
+The UI is vanilla ES modules with vendored [CodeMirror 5](https://codemirror.net/5/) (MIT) and
+[pdf.js](https://mozilla.github.io/pdf.js/) (Apache-2.0); see `scripts/vendor.sh`.
+
+## License
+
+[MIT](https://github.com/xjtuwxg/texfleet/blob/main/LICENSE)

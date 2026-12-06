@@ -1,9 +1,9 @@
-"""Remote machines. A texd server can stand in front of other machines' texd servers:
+"""Remote machines. A texfleet server can stand in front of other machines' texfleet servers:
 
-  ssh transport   `ssh HOST texd ensure` starts texd there if needed and reports its port and
+  ssh transport   `ssh HOST texfleet ensure` starts texfleet there if needed and reports its port and
                   token, then `ssh -N -L` forwards a local port to it. Nothing is exposed on
                   the network; this works with any ssh alias, including Tailscale hostnames.
-  url transport   talk to a texd that listens on a reachable address (e.g. its Tailscale IP)
+  url transport   talk to a texfleet that listens on a reachable address (e.g. its Tailscale IP)
                   directly, with the token from the config (or fetched over ssh).
 
 Requests to /m/<name>/api/... are forwarded to that machine's /api/... unchanged.
@@ -24,11 +24,11 @@ import time
 import urllib.parse
 import zipfile
 
-from texd import __version__
+from texfleet import __version__
 
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=20",
             "-o", "ServerAliveCountMax=3"]
-DEFAULT_REMOTE_CMD = "~/.local/bin/texd"
+DEFAULT_REMOTE_CMD = "~/.local/bin/texfleet"
 
 
 class RemoteError(Exception):
@@ -86,8 +86,8 @@ class Machine:
             raise RemoteError(f"ssh {self.ssh}: timed out")
         err = out.stderr.decode(errors="replace").strip()
         if out.returncode == 127 or "not found" in err.lower() and not out.stdout.strip():
-            raise RemoteError(f"texd is not installed on {self.ssh} ({self.remote_cmd}). "
-                              f"Deploy it from the dashboard or run: texd deploy {self.ssh}")
+            raise RemoteError(f"texfleet is not installed on {self.ssh} ({self.remote_cmd}). "
+                              f"Deploy it from the dashboard or run: texfleet deploy {self.ssh}")
         if out.returncode != 0:
             raise RemoteError(f"ssh {self.ssh} failed ({out.returncode}): {err[-400:]}")
         lines = [l for l in out.stdout.decode(errors="replace").splitlines() if l.startswith("{")]
@@ -161,7 +161,7 @@ class Machine:
         """Send a request; returns the live http.client response (caller streams it)."""
         conn = http.client.HTTPConnection(self.host, self.port, timeout=180)
         hdrs = {k: v for k, v in headers.items()
-                if k.lower() in ("content-type", "content-length", "x-texd", "accept",
+                if k.lower() in ("content-type", "content-length", "x-texfleet", "accept",
                                  "if-none-match", "range")}
         hdrs["Authorization"] = f"Bearer {self.token}"
         conn.request(method, path, body=body, headers=hdrs)
@@ -223,7 +223,7 @@ class Hub:
 # ---------------------------------------------------------------- packaging
 
 def package_bytes() -> bytes:
-    """This texd as a runnable zipapp: the archive we run from, or one built from the source tree."""
+    """This texfleet as a runnable zipapp: the archive we run from, or one built from the source tree."""
     loader = globals().get("__loader__")
     archive = getattr(loader, "archive", None)
     if archive and os.path.isfile(archive):
@@ -233,20 +233,17 @@ def package_bytes() -> bytes:
     buf = io.BytesIO()
     buf.write(b"#!/usr/bin/env python3\n")
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr("__main__.py", "from texd.cli import main\nmain()\n")
+        z.writestr("__main__.py", "from texfleet.cli import main\nmain()\n")
         for dirpath, dirnames, filenames in os.walk(pkg_dir):
             dirnames[:] = [d for d in dirnames if d != "__pycache__"]
             for fn in filenames:
                 if fn.endswith((".pyc", ".pyo")):
                     continue
                 full = os.path.join(dirpath, fn)
-                arc = os.path.join("texd", os.path.relpath(full, pkg_dir))
+                arc = os.path.join("texfleet", os.path.relpath(full, pkg_dir))
                 z.write(full, arc)
     return buf.getvalue()
 
-
-def python_ok() -> bool:
-    return sys.version_info >= (3, 8)
 
 
 __all__ = ["Hub", "Machine", "RemoteError", "package_bytes", "__version__"]

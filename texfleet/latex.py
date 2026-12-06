@@ -23,10 +23,10 @@ def tools() -> dict:
 
 
 def paper_config(main: str) -> dict:
-    """Settings for one paper from .texd.json next to the main file:
+    """Settings for one paper from .texfleet.json next to the main file:
     {"engine": "pdflatex|xelatex|lualatex", "command": "make", "args": ["-shell-escape"]}
     A file can also hold {"papers": {"main.tex": {...}}} to configure several papers."""
-    p = os.path.join(os.path.dirname(main), ".texd.json")
+    p = os.path.join(os.path.dirname(main), ".texfleet.json")
     try:
         with open(p, encoding="utf-8") as f:
             data = json.load(f)
@@ -136,7 +136,7 @@ class Builder:
         env = dict(os.environ)
         # Unwrapped log lines make file/line parsing reliable.
         env.update(max_print_line="10000", error_line="254", half_error_line="238",
-                   TEXD_MAIN=os.path.basename(b.main))
+                   TEXFLEET_MAIN=os.path.basename(b.main))
         try:
             argv, b.command = build_command(b.main, force)
             b.log = f"$ {b.command}\n"
@@ -153,12 +153,12 @@ class Builder:
                 timer.cancel()
                 b.proc.stdout.close()
         except Exception as e:  # noqa: BLE001 - report anything to the UI
-            b.log += f"\n[texd] build failed to start: {e}\n"
+            b.log += f"\n[texfleet] build failed to start: {e}\n"
             b.returncode = -1
         b.issues = collect_issues(b.main)
         errors = sum(1 for i in b.issues if i["severity"] == "error")
         b.ok = b.returncode == 0 and errors == 0
-        b.log += f"\n[texd] exit code {b.returncode}, {errors} error(s), " \
+        b.log += f"\n[texfleet] exit code {b.returncode}, {errors} error(s), " \
                  f"{time.time() - b.started:.1f}s\n"
         with self._lock:
             b.finished = time.time()
@@ -174,7 +174,7 @@ class Builder:
         pdf = stem + ".pdf"
         issues = b.issues
         if issues is None and b.state != "running":
-            issues = collect_issues(main)   # show problems from a build texd did not run
+            issues = collect_issues(main)   # show problems from a build texfleet did not run
         try:
             pdf_st = os.stat(pdf)
             pdf_version = f"{pdf_st.st_mtime_ns}-{pdf_st.st_size}"

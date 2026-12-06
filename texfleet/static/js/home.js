@@ -36,7 +36,7 @@ export class Home {
     fill(this.view, h('div', { class: 'home' },
       h('div', { class: 'home-head' }, this.filterInput),
       this.recentEl, this.machinesEl));
-    document.title = 'texd';
+    document.title = 'texfleet';
     await this.load(false);
     this.timer = setInterval(() => { if (document.visibilityState === 'visible') this.load(false, true); }, 30000);
   }
@@ -96,7 +96,7 @@ export class Home {
         h('div', null,
           h('button', { class: 'btn', onclick: () => this.reconnect(m.name) }, 'Retry'),
           m.kind === 'ssh' ? h('button', { class: isMissing ? 'btn primary' : 'btn', onclick: () => this.deploy(m.name) },
-            isMissing ? `Install texd on ${m.name}` : 'Reinstall texd') : null)));
+            isMissing ? `Install texfleet on ${m.name}` : 'Reinstall texfleet') : null)));
       return sec;
     }
     if (!d.projects) { sec.append(h('div', { class: 'dim pad' }, 'Loading…')); return sec; }
@@ -190,11 +190,11 @@ export class Home {
   }
 
   async deploy(name) {
-    const t = toast(`Installing texd on ${name}…`, 'info', 60000);
+    const t = toast(`Installing texfleet on ${name}…`, 'info', 60000);
     try {
       await hub.deploy(name);
       t.remove();
-      toast(`texd installed on ${name}`, 'ok');
+      toast(`texfleet installed on ${name}`, 'ok');
       this.data[name] = {};
       this.load(false);
     } catch (e) { t.remove(); toast(`Install failed: ${e.message}`, 'error', 8000); }

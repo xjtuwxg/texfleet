@@ -1,11 +1,11 @@
 #!/bin/sh
 # Re-fetch the vendored frontend libraries (CodeMirror 5, pdf.js legacy build).
-# Only needed when upgrading them; the results are committed under texd/static/vendor.
+# Only needed when upgrading them; the results are committed under texfleet/static/vendor.
 set -eu
 CM_VER=5.65.21
 PDFJS_VER=4.10.38
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-OUT="$HERE/texd/static/vendor"
+OUT="$HERE/texfleet/static/vendor"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 cd "$TMP"

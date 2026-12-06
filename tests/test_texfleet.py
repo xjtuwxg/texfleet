@@ -1,4 +1,4 @@
-"""Tests for texd. Run: python3 -m unittest discover -s tests"""
+"""Tests for texfleet. Run: python3 -m unittest discover -s tests"""
 
 import http.client
 import json
@@ -14,7 +14,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from texd import files, latex, projects  # noqa: E402
+from texfleet import files, latex, projects  # noqa: E402
 
 
 def read(p):
@@ -95,7 +95,7 @@ class LogParsing(unittest.TestCase):
 
 class TempTree(unittest.TestCase):
     def setUp(self):
-        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="texd-test-"))
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="texfleet-test-"))
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -146,7 +146,7 @@ class Outline(TempTree):
     def test_engine_detection(self):
         main = self.write("p/main.tex", "% !TeX program = xelatex\n\\documentclass{article}\n")
         self.assertEqual(latex.detect_engine(main, {}), "xelatex")
-        self.write("p/.texd.json", json.dumps({"papers": {"main.tex": {"command": "make"}}}))
+        self.write("p/.texfleet.json", json.dumps({"papers": {"main.tex": {"command": "make"}}}))
         argv, shown = latex.build_command(main)
         self.assertEqual(shown, "make")
 
@@ -186,8 +186,8 @@ class Files(TempTree):
 class Server(TempTree):
     def setUp(self):
         super().setUp()
-        os.environ["TEXD_HOME"] = os.path.join(self.tmp, "home")
-        from texd import server
+        os.environ["TEXFLEET_HOME"] = os.path.join(self.tmp, "home")
+        from texfleet import server
         self.root = os.path.join(self.tmp, "ws")
         self.write("ws/proj/main.tex", "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n")
         cfg = {"name": "testbox", "roots": [self.root], "port": 0, "bind": ["127.0.0.1"],
@@ -225,8 +225,8 @@ class Server(TempTree):
         self.assertEqual(self.req("GET", "/api/info", headers={"Cookie": cookie}, auth=False)[0], 200)
         p = os.path.join(self.root, "proj", "main.tex")
         st, _, _ = self.req("POST", "/api/stat", {"paths": [p]})
-        self.assertEqual(st, 403)   # no X-Texd header
-        st, _, data = self.req("POST", "/api/stat", {"paths": [p]}, {"X-Texd": "1"})
+        self.assertEqual(st, 403)   # no X-Texfleet header
+        st, _, data = self.req("POST", "/api/stat", {"paths": [p]}, {"X-Texfleet": "1"})
         self.assertEqual(st, 200)
         self.assertIsNotNone(json.loads(data)[p])
 
@@ -238,15 +238,15 @@ class Server(TempTree):
         self.assertEqual(st, 200)
         f = json.loads(data)
         st, _, data = self.req("POST", "/m/local/api/file",
-                               {"path": p, "content": "new", "base": f["version"]}, {"X-Texd": "1"})
+                               {"path": p, "content": "new", "base": f["version"]}, {"X-Texfleet": "1"})
         self.assertEqual(st, 200)
         self.assertEqual(read(p), "new")
         st, _, _ = self.req("POST", "/api/file", {"path": p, "content": "x", "base": f["version"]},
-                            {"X-Texd": "1"})
+                            {"X-Texfleet": "1"})
         self.assertEqual(st, 409)
         self.assertEqual(self.req("GET", "/api/file?path=/etc/hostname")[0], 403)
         st, _, data = self.req("POST", f"/api/upload?path={self.root}/proj/fig.png", b"\x89PNG..",
-                               {"X-Texd": "1", "Content-Type": "application/octet-stream"})
+                               {"X-Texfleet": "1", "Content-Type": "application/octet-stream"})
         self.assertEqual(st, 200)
         st, hdrs, data = self.req("GET", f"/api/raw?path={self.root}/proj/fig.png")
         self.assertEqual((st, data, hdrs["Content-Type"]), (200, b"\x89PNG..", "image/png"))
@@ -254,7 +254,7 @@ class Server(TempTree):
     def test_static_and_unknown_machine(self):
         st, _, data = self.req("GET", "/", auth=False)
         self.assertEqual(st, 200)
-        self.assertIn(b"texd", data)
+        self.assertIn(b"texfleet", data)
         self.assertEqual(self.req("GET", "/static/js/app.js", auth=False)[0], 200)
         self.assertEqual(self.req("GET", "/static/../server.py", auth=False)[0], 404)
         self.assertEqual(self.req("GET", "/m/nowhere/api/info")[0], 502)
@@ -262,17 +262,17 @@ class Server(TempTree):
 
 class Packaging(unittest.TestCase):
     def test_zipapp_runs(self):
-        from texd.remote import package_bytes
+        from texfleet.remote import package_bytes
         data = package_bytes()
         self.assertTrue(data.startswith(b"#!/usr/bin/env python3\n"))
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "texd")
+            p = os.path.join(d, "texfleet")
             with open(p, "wb") as f:
                 f.write(data)
             out = subprocess.run([sys.executable, p, "version"], capture_output=True, text=True,
-                                 env=dict(os.environ, TEXD_HOME=d))
+                                 env=dict(os.environ, TEXFLEET_HOME=d))
             self.assertEqual(out.returncode, 0, out.stderr)
-            self.assertTrue(out.stdout.startswith("texd "))
+            self.assertTrue(out.stdout.startswith("texfleet "))
 
 
 @unittest.skipUnless(shutil.which("latexmk") and shutil.which("synctex"), "needs TeX")

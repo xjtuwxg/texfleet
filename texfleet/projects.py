@@ -12,7 +12,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from texd.config import IGNORED_DIRS, norm
+from texfleet.config import IGNORED_DIRS, norm
 
 DOCCLASS = re.compile(r"^[^%\n]*\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}", re.M)
 PAPER_SCAN_DEPTH = 4
@@ -32,7 +32,7 @@ def doc_class(path: str):
 
 
 def _is_project_dir(path: str, names) -> bool:
-    if ".git" in names or ".texd.json" in names:
+    if ".git" in names or ".texfleet.json" in names:
         return True
     return any(n.endswith(".tex") and doc_class(os.path.join(path, n)) for n in names)
 
@@ -61,7 +61,7 @@ def discover(roots, depth: int) -> list:
                 full = os.path.join(path, n)
                 if os.path.isdir(full) and not os.path.islink(full):
                     stack.append((full, d + 1))
-        # A root that is itself a project (e.g. roots = ["~/workspace/AgentKey"]).
+        # A root that is itself a project (e.g. roots = ["~/workspace/my-paper"]).
         try:
             if _is_project_dir(root, os.listdir(root)) and root not in found:
                 found.append(root)
@@ -71,7 +71,7 @@ def discover(roots, depth: int) -> list:
 
 
 def load_project_config(project: str) -> dict:
-    p = os.path.join(project, ".texd.json")
+    p = os.path.join(project, ".texfleet.json")
     try:
         with open(p, encoding="utf-8") as f:
             data = json.load(f)
