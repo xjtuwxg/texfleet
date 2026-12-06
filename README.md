@@ -10,13 +10,13 @@ and read the PDF side by side, with two-way SyncTeX. Built for research repos wh
 [![PyPI](https://img.shields.io/pypi/v/texfleet?color=2f5d8a)](https://pypi.org/project/texfleet/)
 [![Python](https://img.shields.io/pypi/pyversions/texfleet?color=2f5d8a)](https://pypi.org/project/texfleet/)
 [![Tests](https://github.com/xjtuwxg/texfleet/actions/workflows/test.yml/badge.svg)](https://github.com/xjtuwxg/texfleet/actions/workflows/test.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2f5d8a)](https://github.com/xjtuwxg/texfleet/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2f5d8a)](LICENSE)
 
-**English** · [简体中文](https://github.com/xjtuwxg/texfleet/blob/main/docs/README.zh-CN.md)
+**English** · [简体中文](docs/README.zh-CN.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/workspace-dark.jpg">
-  <img alt="texfleet workspace: file tree, LaTeX editor and PDF preview with a SyncTeX highlight" src="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/workspace-light.jpg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.jpg">
+  <img alt="texfleet workspace: file tree, LaTeX editor and PDF preview with a SyncTeX highlight" src="docs/images/workspace-light.jpg" width="100%">
 </picture>
 
 </div>
@@ -66,8 +66,8 @@ If texfleet isn't installed on a remote, the dashboard offers **Install texfleet
 
 <div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/dashboard-dark.jpg">
-  <img alt="texfleet dashboard listing projects on two machines" src="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/dashboard-light.jpg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.jpg">
+  <img alt="texfleet dashboard listing projects on two machines" src="docs/images/dashboard-light.jpg" width="100%">
 </picture>
 </div>
 
@@ -173,4 +173,4 @@ The UI is vanilla ES modules with vendored [CodeMirror 5](https://codemirror.net
 
 ## License
 
-[MIT](https://github.com/xjtuwxg/texfleet/blob/main/LICENSE)
+[MIT](LICENSE)

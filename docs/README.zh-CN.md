@@ -10,13 +10,13 @@
 [![PyPI](https://img.shields.io/pypi/v/texfleet?color=2f5d8a)](https://pypi.org/project/texfleet/)
 [![Python](https://img.shields.io/pypi/pyversions/texfleet?color=2f5d8a)](https://pypi.org/project/texfleet/)
 [![Tests](https://github.com/xjtuwxg/texfleet/actions/workflows/test.yml/badge.svg)](https://github.com/xjtuwxg/texfleet/actions/workflows/test.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2f5d8a)](https://github.com/xjtuwxg/texfleet/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2f5d8a)](../LICENSE)
 
-[English](https://github.com/xjtuwxg/texfleet/blob/main/README.md) · **简体中文**
+[English](../README.md) · **简体中文**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/workspace-dark.jpg">
-  <img alt="texfleet 工作区：文件树、LaTeX 编辑器和带 SyncTeX 高亮的 PDF 预览" src="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/workspace-light.jpg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="images/workspace-dark.jpg">
+  <img alt="texfleet 工作区：文件树、LaTeX 编辑器和带 SyncTeX 高亮的 PDF 预览" src="images/workspace-light.jpg" width="100%">
 </picture>
 
 </div>
@@ -62,8 +62,8 @@ texfleet stop && texfleet open
 
 <div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/dashboard-dark.jpg">
-  <img alt="texfleet 面板：列出两台机器上的项目" src="https://raw.githubusercontent.com/xjtuwxg/texfleet/main/docs/images/dashboard-light.jpg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="images/dashboard-dark.jpg">
+  <img alt="texfleet 面板：列出两台机器上的项目" src="images/dashboard-light.jpg" width="100%">
 </picture>
 </div>
 
@@ -162,4 +162,4 @@ make dist                            # 在 dist/texfleet 生成单文件 zipapp
 
 ## 许可证
 
-[MIT](https://github.com/xjtuwxg/texfleet/blob/main/LICENSE)
+[MIT](../LICENSE)
