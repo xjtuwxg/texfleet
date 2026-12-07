@@ -282,15 +282,21 @@ prompt = sys.stdin.read()
 with open(os.environ["FAKE_AGENT_LOG"], "a") as f:
     f.write(json.dumps({"argv": argv, "prompt": prompt}) + "\n")
 sid = argv[argv.index("--resume") + 1] if "--resume" in argv else "sess-1"
+import re
+m = re.search(r'<lines file="([^"]+)" from="\d+" to="\d+">\n\s*(\d+)\| ', prompt)
+answer = "```latex\nREVISED\n```\n- tightened"
+if m:   # a section review: rewrite the first line that was sent
+    answer = (f'<edit file="{m.group(1)}" lines="{m.group(2)}">\nREVISED LINE\n</edit>\n'
+              '<why>clearer</why>\n<edit file="nope.tex" lines="1">x</edit><summary>fine</summary>')
 def out(ev):
     print(json.dumps(ev), flush=True)
 out({"type": "system", "subtype": "init", "session_id": sid})
 out({"type": "assistant", "session_id": sid, "message": {"content": [
     {"type": "tool_use", "name": "Read", "input": {"file_path": "sec/a.tex"}},
-    {"type": "text", "text": "```latex\nREVISED\n```\n- tightened"}],
+    {"type": "text", "text": answer}],
     "usage": {"input_tokens": 10, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}})
 out({"type": "result", "subtype": "success", "is_error": False, "session_id": sid,
-     "result": "```latex\nREVISED\n```\n- tightened", "modelUsage": {"m": {"contextWindow": 200000}}})
+     "result": answer, "modelUsage": {"m": {"contextWindow": 200000}}})
 """
 
 
@@ -365,6 +371,25 @@ class Agents(TempTree):
         self.assertEqual((d["turns"], {f["status"] for f in d["files"]}), (2, {"current"}))
         self.ai.sessions.save(self.main, "claude", None)
         self.assertFalse(self.ai.sessions.describe(self.main, "claude")["exists"])
+
+    def test_section_review(self):
+        self.write("paper/main.tex", "\\documentclass{article}\n\\begin{document}\n\\input{sec/a}\n"
+                   "\\section{Design}\n\\input{sec/b}\n\\end{document}\n")
+        self.write("paper/sec/b.tex", "Beta text.\n\n\\subsection{Detail}\nGamma text.\n")
+        sec = latex.section_spans(self.main, self.main, 4)
+        self.assertEqual([(os.path.basename(s["file"]), s["line_from"], s["line_to"]) for s in sec["spans"]],
+                         [("main.tex", 4, 4), ("b.tex", 1, 5)])     # the \input line itself is left out
+        view, call = self.run_job(mode="session", action="review", file=self.main, line_from=4,
+                                  instruction="polish", selection="")
+        self.assertEqual(view["state"], "done", view["error"])
+        self.assertIn("4| \\section{Design}", call["prompt"])
+        self.assertIn("3| \\subsection{Detail}", call["prompt"])
+        self.assertEqual(view["summary"], "fine")
+        self.assertEqual([(e["line_from"], e["original"], e["revised"], e["why"]) for e in view["edits"]],
+                         [(4, "\\section{Design}", "REVISED LINE", "clearer")])   # the bad file is dropped
+        with self.assertRaises(self.agents.AiError):
+            self.ai.start({"agent": "claude", "mode": "quick", "action": "review", "main": self.main,
+                           "cwd": self.tmp, "file": self.main, "line_from": 2})
 
     def test_unknown_or_missing_agent(self):
         with self.assertRaises(self.agents.AiError):

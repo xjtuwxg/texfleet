@@ -30,6 +30,7 @@ export class AI {
     this.session = null;
     this.proposals = new Set();
     this.entries = [];
+    this.reviews = [];
     this.el = h('div', { class: 'ai-panel' });
     this.sideEl = h('div', { class: 'ai-side' });
     this.feedEl = h('div', { class: 'ai-feed' });
@@ -51,6 +52,7 @@ export class AI {
     this.renderSide();
     this.renderFeed();
     await this.refreshSession();
+    if (this.ready) this.restoreReviews();
   }
 
   dispose() {
@@ -167,17 +169,21 @@ export class AI {
 
   // Per outline item: whether its file is in the session and how often it was revised there.
   outlineInfo(items) {
-    const s = this.session;
-    if (!s || !s.exists) return null;
-    const st = new Map((s.files || []).map((f) => [f.path, f.status]));
-    const counts = new Array(items.length).fill(0);
-    for (const e of s.history || []) {
+    const s = this.session && this.session.exists ? this.session : null;
+    const st = new Map(((s && s.files) || []).map((f) => [f.path, f.status]));
+    const at = (file, line) => { let idx = -1; items.forEach((it, i) => { if (it.file === file && it.line <= line) idx = i; }); return idx; };
+    const revised = new Array(items.length).fill(0), pending = new Array(items.length).fill(0);
+    for (const e of (s && s.history) || []) {
       if (!e.file || !e.line_from) continue;
-      let idx = -1;
-      items.forEach((it, i) => { if (it.file === e.file && it.line <= e.line_from) idx = i; });
-      if (idx >= 0) counts[idx]++;
+      const i = at(e.file, e.line_from);
+      if (i >= 0) revised[i]++;
     }
-    return items.map((it, i) => ({ status: st.get(it.file) || 'none', revised: counts[i] }));
+    for (const p of this.proposals) {
+      if (!p.done || p.disposed) continue;
+      const i = at(p.path, p.line);
+      if (i >= 0) pending[i]++;
+    }
+    return items.map((it, i) => ({ status: s ? (st.get(it.file) || 'none') : null, revised: revised[i], pending: pending[i] }));
   }
 
   // ================================================================ running jobs
@@ -267,7 +273,9 @@ export class AI {
       h('div', { class: 'ai-presets' }, PRESETS.map((p) => h('button', { class: 'btn small', title: p.instruction + (p.quick ? ' (always quick)' : ''), onclick: () => go(p) }, p.label))),
       h('div', { class: 'ai-row' }, input,
         h('button', { class: 'btn small primary', title: 'Revise the selection (Enter)', onclick: () => go(null) }, 'Revise'),
-        h('button', { class: 'btn small', title: 'Ask about the selection (Shift-Enter)', onclick: () => go(null, 'ask') }, 'Ask')),
+        h('button', { class: 'btn small', title: 'Ask about the selection (Shift-Enter)', onclick: () => go(null, 'ask') }, 'Ask'),
+        ws.paper && this.inPaper(t.path) ? h('button', { class: 'btn small', title: 'Review the whole (sub)section around the cursor, paragraph by paragraph',
+          onclick: () => { const line = cm.getCursor().line + 1; this.closePopover(); this.reviewAt(t.path, line, input.value.trim()); } }, 'Review section…') : null),
       h('div', { class: 'dim small' }, modeNote, ' · change in the AI tab · Esc closes'));
     document.body.append(this.pop);
     const c = cm.cursorCoords(cm.getCursor('to'), 'window');
@@ -392,6 +400,10 @@ export class AI {
         if (this.feedEl.lastChild === el) this.feedEl.scrollTop = this.feedEl.scrollHeight;
       },
     };
+    return this.pushEntry(entry);
+  }
+
+  pushEntry(entry) {
     this.entries.push(entry);
     if (this.entries.length > 40) this.entries.shift().el.remove();
     this.renderFeed();
@@ -399,10 +411,126 @@ export class AI {
     return entry;
   }
 
+  // ================================================================ section review
+
+  async outlineNow() {
+    const d = await this.api.get('/outline', { main: this.ws.paper });
+    return d.items;
+  }
+
+  // Line numbers shift as edits are accepted: find the heading again by kind and title.
+  async freshItem(item, items) {
+    items = items || await this.outlineNow();
+    const same = items.filter((it) => it.kind === item.kind && it.title === item.title);
+    same.sort((a, b) => (a.file !== item.file) - (b.file !== item.file) || Math.abs(a.line - item.line) - Math.abs(b.line - item.line));
+    return same[0] || null;
+  }
+
+  async reviewAt(path, line, instruction) {
+    let items;
+    try { items = await this.outlineNow(); } catch (e) { toast(e.message, 'error'); return; }
+    const item = items.filter((it) => it.file === path && it.line <= line && it.kind !== 'bibliography').pop();
+    if (!item) { toast('No section heading above the cursor in this file', 'warn'); return; }
+    if (instruction) this.reviewSection(item, instruction, 'Custom'); else this.reviewMenu(item, null);
+  }
+
+  reviewMenu(item, anchor) {
+    const ws = this.ws;
+    if (!this.ready) { ws.showBottom('ai'); return; }
+    this.closePopover();
+    const input = h('input', { type: 'text', class: 'ai-instr', placeholder: 'Or your own instruction, e.g. "tighten to fit 1 page"…', spellcheck: 'false' });
+    const go = (preset) => {
+      const instruction = preset ? preset.instruction : input.value.trim();
+      if (!instruction) { input.focus(); return; }
+      this.closePopover();
+      this.reviewSection(item, instruction, preset ? preset.label : 'Custom');
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); go(null); }
+      if (e.key === 'Escape') { e.preventDefault(); this.closePopover(); }
+    });
+    const mode = this.mode === 'session' ? 'paper session: the agent keeps the whole paper in mind' : 'quick: the agent sees only this section';
+    this.pop = h('div', { class: 'ai-pop' },
+      h('div', null, 'Review ', h('b', null, `“${item.title}”`), ' paragraph by paragraph'),
+      h('div', { class: 'ai-presets' }, PRESETS.map((p) => h('button', { class: 'btn small', title: p.instruction, onclick: () => go(p) }, p.label))),
+      h('div', { class: 'ai-row' }, input, h('button', { class: 'btn small primary', onclick: () => go(null) }, 'Review')),
+      h('div', { class: 'dim small' }, `${this.agentName()} · ${mode}. Suggestions appear in the text; nothing changes until you accept.`));
+    document.body.append(this.pop);
+    const r = anchor ? anchor.getBoundingClientRect() : ws.cm.getWrapperElement().getBoundingClientRect();
+    const pr = this.pop.getBoundingClientRect();
+    this.pop.style.left = `${Math.max(8, Math.min((anchor ? r.right + 8 : r.left + 40), innerWidth - pr.width - 8))}px`;
+    this.pop.style.top = `${Math.max(8, Math.min(anchor ? r.top - 10 : r.top + 60, innerHeight - pr.height - 8))}px`;
+    this.popOff = (e) => { if (this.pop && !this.pop.contains(e.target)) this.closePopover(); };
+    setTimeout(() => { document.addEventListener('mousedown', this.popOff, true); input.focus(); }, 0);
+  }
+
+  async reviewSection(item, instruction, label) {
+    const ws = this.ws;
+    if (!this.ready || !ws.paper) return;
+    await ws.saveAll(true);
+    let fresh;
+    try { fresh = await this.freshItem(item); } catch (e) { toast(e.message, 'error'); return; }
+    if (!fresh) { toast(`“${item.title}” is no longer in the outline`, 'warn'); return; }
+    const rv = new Review(this, { item: fresh, instruction, label, mode: this.mode });
+    this.reviews.push(rv);
+    this.pushEntry(rv);
+    ws.showBottom('ai');
+    try {
+      const job = await this.run({ mode: this.mode, action: 'review', instruction, label: `Review: ${fresh.title}`,
+        file: fresh.file, line_from: fresh.line }, (j) => rv.update(j));
+      await rv.load(job);
+    } catch (e) {
+      rv.update({ state: 'error', error: e.message, events: [] });
+    }
+  }
+
+  async reviewNext(rv) {
+    let items;
+    try { items = await this.outlineNow(); } catch (e) { toast(e.message, 'error'); return; }
+    const cur = await this.freshItem(rv.item, items);
+    const i = cur ? items.indexOf(cur) : -1;
+    const rest = items.slice(i + 1).filter((it) => it.kind !== 'bibliography');
+    const next = rest.find((it) => it.level <= rv.item.level) || rest[0];
+    if (!next) { toast('That was the last section', 'info'); return; }
+    this.reviewSection(next, rv.instruction, rv.label);
+  }
+
+  // Unresolved review suggestions survive a reload (as long as their text is still there).
+  persistReviews() {
+    const out = [];
+    for (const rv of this.reviews) {
+      for (const p of rv.pending()) {
+        out.push({ path: p.path, original: p.original, replacement: p.replacement, remarks: p.remarks || '',
+          item: rv.item, instruction: rv.instruction, label: rv.label, mode: rv.mode });
+      }
+    }
+    store.set(`ai.reviews.${this.ws.key}`, out.slice(0, 300));
+  }
+
+  async restoreReviews() {
+    const saved = store.get(`ai.reviews.${this.ws.key}`, []);
+    if (!saved.length || this.reviews.length) return;
+    const groups = new Map();
+    for (const e of saved) {
+      const k = `${e.item.file}:${e.item.title}:${e.instruction}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    }
+    for (const list of groups.values()) {
+      const e0 = list[0];
+      const rv = new Review(this, { item: e0.item, instruction: e0.instruction, label: e0.label, mode: e0.mode, restored: true });
+      this.reviews.push(rv);
+      this.pushEntry(rv);
+      await rv.load({ state: 'done', edits: list.map((e) => ({ file: e.path, original: e.original, revised: e.replacement, why: e.remarks })) }, { reveal: false });
+    }
+    this.persistReviews();
+  }
+
   renderFeed() {
     if (!this.entries.length) {
       fill(this.feedEl, h('div', { class: 'ai-hint dim' },
         h('p', null, 'Select text in the editor and press ', h('kbd', null, `${modKey}K`), ' (or the ✦ button) to revise it. The proposal appears as a diff under the passage.'),
+        h('p', null, 'To go through a whole section, hover it in the Outline and click ✦: suggestions appear paragraph by paragraph, to accept or reject one at a time.'),
         h('p', null, h('b', null, 'Paper session'), ': one conversation per paper that has read the whole paper and is told about every file that changes. ',
           h('b', null, 'Quick'), ': one-off, with only the passage and nearby text.'),
         h('p', null, 'Below: ask about the paper, or let the agent edit files (it can also fix build errors from the Problems tab).')));
@@ -428,10 +556,164 @@ export class AI {
   }
 }
 
+// ================================================================ section review queue
+
+class Review {
+  constructor(ai, { item, instruction, label, mode, restored = false }) {
+    this.ai = ai;
+    this.item = item;
+    this.instruction = instruction;
+    this.label = label;
+    this.mode = mode;
+    this.props = [];
+    this.missing = 0;
+    this.summary = '';
+    this.state = restored ? 'done' : 'running';
+    this.restored = restored;
+    this.status = h('span', { class: 'ai-status' });
+    this.stopBtn = h('button', { class: 'icon-btn', title: 'Stop', onclick: () => this.ai.stop(this.job) }, '■');
+    this.body = h('div', { class: 'ai-entry-body' });
+    this.foot = h('div', { class: 'ai-entry-foot' });
+    this.el = h('div', { class: 'ai-entry review' },
+      h('div', { class: 'ai-entry-head' }, h('span', { class: 'ai-kind' }, 'Review'),
+        h('span', { class: 'ai-label', title: instruction }, item.title), this.status, this.stopBtn),
+      h('div', { class: 'ai-entry-meta dim small' }, `${label} · ${ai.agentName()} · ${mode === 'session' ? 'paper session' : 'quick'}${restored ? ' · restored after reload' : ''}`),
+      this.body, this.foot);
+  }
+
+  pending() { return this.props.filter((p) => !p.disposed); }
+  position(p) { return `${this.props.indexOf(p) + 1} of ${this.props.length}`; }
+
+  update(job) {
+    this.job = job;
+    this.state = job.state;
+    const running = job.state === 'running';
+    this.stopBtn.classList.toggle('hidden', !running);
+    if (running) {
+      const last = (job.events || []).filter((e) => e.k === 'tool').pop();
+      this.status.className = 'ai-status running';
+      this.status.textContent = `${Math.round(Date.now() / 1000 - (job.started || Date.now() / 1000))}s`;
+      fill(this.body, h('div', { class: 'ai-working' }, h('span', { class: 'spinner' }),
+        ` reading “${this.item.title}” and drafting suggestions…`, last ? h('span', { class: 'dim' }, ` · ${last.text}`) : null));
+    } else if (job.state !== 'done') {
+      this.status.className = `ai-status ${job.state}`;
+      this.status.textContent = job.state === 'stopped' ? 'stopped' : '✗';
+      fill(this.body, job.error ? h('div', { class: 'err small' }, job.error) : null);
+    }
+  }
+
+  async load(job, { reveal = true } = {}) {
+    this.update(job);
+    if (job.state !== 'done') return;
+    const ws = this.ai.ws;
+    this.summary = job.summary || '';
+    for (const e of job.edits || []) {
+      const tab = await ws.open(e.file, { background: true });
+      if (!tab || tab.kind !== 'text') { this.missing++; continue; }
+      const doc = tab.doc;
+      let from = null, to = null;
+      if (e.line_from && e.line_to <= doc.lineCount()) {
+        const a = { line: e.line_from - 1, ch: 0 }, b = { line: e.line_to - 1, ch: doc.getLine(e.line_to - 1).length };
+        if (doc.getRange(a, b) === e.original) { from = a; to = b; }
+      }
+      if (!from) {   // the file changed since: look for the passage itself
+        const i = doc.getValue().indexOf(e.original);
+        if (i >= 0) { from = doc.posFromIndex(i); to = doc.posFromIndex(i + e.original.length); }
+      }
+      if (!from) { this.missing++; continue; }
+      const p = new Proposal(this.ai, tab, from, to, e.original,
+        { instruction: this.instruction, label: 'Review', mode: this.mode, review: this, onResolve: (pp, st) => this.resolved(pp, st) },
+        { replacement: e.revised, remarks: e.why || '' });
+      this.props.push(p);
+    }
+    this.props.forEach((p) => p.finish({ state: 'done', replacement: p.replacement, remarks: p.remarks }));   // refresh "k of n"
+    this.render();
+    this.ai.persistReviews();
+    ws.decorateOutline();
+    if (reveal && this.props.length) this.reveal(this.props[0]);
+  }
+
+  resolved(p, status) {
+    this.render();
+    this.ai.persistReviews();
+    this.ai.ws.decorateOutline();
+    if ((status === 'accepted' || status === 'rejected') && !this.bulk) {
+      const n = this.nextAfter(p);
+      if (n) setTimeout(() => this.reveal(n), 120);
+    }
+  }
+
+  nextAfter(p) {
+    const i = this.props.indexOf(p);
+    const order = this.props.slice(i + 1).concat(this.props.slice(0, i));
+    return order.find((x) => !x.disposed) || null;
+  }
+
+  next(p) { const n = this.nextAfter(p); if (n) this.reveal(n); else toast('No more suggestions in this review', 'info'); }
+
+  async reveal(p) {
+    const ws = this.ai.ws;
+    if (p.disposed) return;
+    if (ws.active !== p.tab) await ws.open(p.path);
+    const r = p.marker.find();
+    if (!r) return;
+    const cm = ws.cm;
+    cm.setCursor(r.from);
+    const top = cm.charCoords(r.from, 'local').top;
+    cm.scrollTo(null, Math.max(0, top - 60));
+  }
+
+  async acceptAll() {
+    this.bulk = true;
+    let skipped = 0;
+    for (const p of this.pending()) if (!(await p.accept({ quiet: true }))) skipped++;
+    this.bulk = false;
+    this.render();
+    if (skipped) toast(`${skipped} suggestion${skipped > 1 ? 's' : ''} skipped: the text changed since`, 'warn');
+  }
+
+  rejectAll() {
+    this.bulk = true;
+    this.pending().forEach((p) => p.dispose('rejected'));
+    this.bulk = false;
+    this.render();
+  }
+
+  render() {
+    const ws = this.ai.ws;
+    if (this.state !== 'done') return;
+    const pend = this.pending().length, n = this.props.length;
+    const acc = this.props.filter((p) => p.status === 'accepted').length;
+    this.status.className = 'ai-status done';
+    this.status.textContent = n ? (pend ? `${n - pend}/${n} done` : '✓') : '✓';
+    const mark = { accepted: '✓', rejected: '✗', retried: '↻' };
+    fill(this.body,
+      this.summary ? h('div', { class: 'ai-text' }, this.summary) : null,
+      !n ? h('div', { class: 'dim small' }, this.missing ? 'The suggested passages are no longer in the files.' : 'No suggestions: the agent found nothing to change here.') : null,
+      n ? h('div', { class: 'ai-suggs' }, this.props.map((p, i) => h('div', {
+        class: `ai-sugg ${p.disposed ? 'resolved' : ''}`, title: p.disposed ? '' : 'Show this suggestion',
+        onclick: () => { if (!p.disposed) this.reveal(p); } },
+      h('span', { class: `ai-sugg-st ${p.status || 'pending'}` }, p.disposed ? mark[p.status] || '·' : String(i + 1)),
+      h('span', { class: 'ai-sugg-where' }, `${relPath(p.path, ws.project)}${p.disposed ? '' : `:${p.line}`}`),
+      h('span', { class: 'ai-sugg-why' }, p.remarks || '')))) : null,
+      this.missing ? h('div', { class: 'warn-text' }, `${this.missing} suggestion${this.missing > 1 ? 's' : ''} could not be placed: the text changed since.`) : null);
+    fill(this.foot,
+      n ? h('span', { class: 'dim small' }, `${n} suggestion${n > 1 ? 's' : ''} · ${acc} accepted · ${pend} left`) : null,
+      h('span', { class: 'spacer' }),
+      pend ? h('button', { class: 'btn small', onclick: () => this.reveal(this.pending()[0]) }, 'Show next') : null,
+      pend > 1 ? h('button', { class: 'btn small', onclick: () => this.acceptAll() }, 'Accept all') : null,
+      pend > 1 ? h('button', { class: 'btn small', onclick: () => this.rejectAll() }, 'Reject all') : null,
+      ws.paper ? h('button', { class: 'btn small primary', title: `Review the next section with the same instruction (${this.label})`,
+        onclick: () => this.ai.reviewNext(this) }, 'Review next section →') : null);
+  }
+}
+
 // ================================================================ inline proposal widget
 
 class Proposal {
-  constructor(ai, tab, from, to, original, opts) {
+  // opts: {instruction, label, mode, review?, onResolve?(proposal, status)}; given a ready answer
+  // ({replacement, remarks}) the proposal is shown at once instead of waiting for a job.
+  constructor(ai, tab, from, to, original, opts, ready = null) {
     this.ai = ai;
     this.tab = tab;
     this.doc = tab.doc;
@@ -441,8 +723,12 @@ class Proposal {
     this.node = h('div', { class: 'ai-prop' });
     this.widget = this.doc.addLineWidget(to.line, this.node, { coverGutter: false, noHScroll: true });
     ai.proposals.add(this);
-    this.update({ state: 'running', events: [], started: Date.now() / 1000 });
+    if (ready) this.finish({ state: 'done', ...ready });
+    else this.update({ state: 'running', events: [], started: Date.now() / 1000 });
   }
+
+  get path() { return this.tab.path; }
+  get line() { const r = this.marker.find(); return r ? r.from.line + 1 : 0; }
 
   head(extra) {
     const custom = this.opts.label === this.opts.instruction;
@@ -476,6 +762,7 @@ class Proposal {
     if (job.state !== 'done' || job.replacement == null) { this.fail(job.error || 'The agent gave no revision.'); return; }
     this.done = true;
     this.replacement = job.replacement;
+    this.remarks = job.remarks || '';
     const same = job.replacement.trim() === this.original.trim();
     const diff = h('div', { class: 'ai-diff' }, same ? h('span', { class: 'dim' }, 'No changes suggested.') :
       wordDiff(this.original, job.replacement).map((p) => p.op === ' ' ? p.text : h(p.op === '+' ? 'ins' : 'del', null, p.text)));
@@ -489,44 +776,54 @@ class Proposal {
       this.editor.focus();
       this.widget.changed();
     } }, 'Edit');
-    fill(this.node, this.head(null), diff,
+    const rv = this.opts.review;
+    fill(this.node, this.head(rv ? h('span', { class: 'dim small nowrap' }, rv.position(this)) : null), diff,
       job.remarks ? h('div', { class: 'ai-remarks' }, job.remarks) : null,
       h('div', { class: 'ai-prop-actions' },
         same ? null : h('button', { class: 'btn small primary', onclick: () => this.accept() }, 'Accept'),
         h('button', { class: 'btn small', onclick: () => this.dispose() }, same ? 'Dismiss' : 'Reject'),
         same ? null : editBtn,
         h('button', { class: 'btn small', title: 'Ask again', onclick: () => this.retry() }, 'Retry'),
-        h('button', { class: 'btn small', onclick: () => copyText(this.editor ? this.editor.value : this.replacement) }, 'Copy')));
+        h('button', { class: 'btn small', onclick: () => copyText(this.editor ? this.editor.value : this.replacement) }, 'Copy'),
+        rv ? h('span', { class: 'spacer' }) : null,
+        rv ? h('button', { class: 'btn small', title: 'Skip to the next suggestion of this review', onclick: () => rv.next(this) }, 'Next ↓') : null));
     this.widget.changed();
+    if (!rv) this.ai.ws.decorateOutline();
   }
 
-  async accept() {
+  // quiet: for "accept all", skip (return false) instead of asking when the passage changed.
+  async accept({ quiet = false } = {}) {
     const r = this.marker.find();
-    if (!r) { toast('The original passage is gone; copy the proposal instead', 'warn'); return; }
+    if (!r) { if (!quiet) toast('The original passage is gone; copy the proposal instead', 'warn'); return false; }
     const text = this.editor ? this.editor.value : this.replacement;
-    if (this.doc.getRange(r.from, r.to) !== this.original &&
-      !(await confirmBox('Replace anyway?', 'The passage changed since you asked the AI. Replace it with the proposal?', 'Replace', true))) return;
+    if (this.doc.getRange(r.from, r.to) !== this.original) {
+      if (quiet || !(await confirmBox('Replace anyway?', 'The passage changed since you asked the AI. Replace it with the proposal?', 'Replace', true))) return false;
+    }
     this.doc.replaceRange(text, r.from, r.to, '+ai');
     const ws = this.ai.ws;
-    this.dispose();
-    if (ws.active === this.tab) ws.flashLines(this.doc, r.from.line, r.from.line + text.split('\n').length - 1);
+    this.dispose('accepted');
+    if (ws.active === this.tab && !quiet) ws.flashLines(this.doc, r.from.line, r.from.line + text.split('\n').length - 1);
+    return true;
   }
 
   retry() {
     const r = this.marker.find();
-    this.dispose();
+    this.dispose('retried');
     if (!r) return;
     const ws = this.ai.ws;
     if (ws.active !== this.tab) ws.activate(this.tab);
     this.ai.revise(this.opts.instruction, this.opts.label, this.opts.mode, r);
   }
 
-  dispose() {
+  dispose(status = 'rejected') {
     if (this.disposed) return;
     this.disposed = true;
+    this.status = status;
     this.widget.clear();
     this.marker.clear();
     this.ai.proposals.delete(this);
+    if (this.opts.onResolve) this.opts.onResolve(this, status);
+    else this.ai.ws.decorateOutline();
   }
 }
 

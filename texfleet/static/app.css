@@ -376,6 +376,19 @@ details summary { padding: 4px 10px; cursor: pointer; color: var(--dim); font-si
 .ol-ctx.st-current { background: var(--ok); }
 .ol-ctx.st-changed, .ol-ctx.st-new { background: var(--warn); }
 .ol-rev { font-size: 10px; color: var(--accent); margin-left: 4px; flex: none; }
+.ol-pend { font-size: 10px; font-weight: 700; color: #fff; background: var(--warn); border-radius: 999px; padding: 0 5px; margin-left: 4px; flex: none; }
+.ol-ai { visibility: hidden; border: 0; background: none; color: var(--accent); padding: 0 2px 0 6px; font-size: 12px; flex: none; }
+.ol-item:hover .ol-ai { visibility: visible; }
+.ai-suggs { display: flex; flex-direction: column; margin-top: 2px; }
+.ai-sugg { display: flex; gap: 8px; align-items: baseline; padding: 2px 4px; border-radius: 4px; cursor: pointer; font-size: 12px; min-width: 0; }
+.ai-sugg:hover { background: var(--hover); }
+.ai-sugg.resolved { cursor: default; opacity: .55; }
+.ai-sugg.resolved:hover { background: none; }
+.ai-sugg-st { width: 16px; text-align: center; flex: none; font-weight: 700; color: var(--warn); font-size: 11px; }
+.ai-sugg-st.accepted { color: var(--ok); }
+.ai-sugg-st.rejected { color: var(--dim); }
+.ai-sugg-where { font-family: var(--code); font-size: 11px; color: var(--dim); white-space: nowrap; flex: none; }
+.ai-sugg-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* CodeMirror theme */
 .CodeMirror { background: var(--panel); color: var(--text); }

@@ -888,7 +888,9 @@ export class Workspace {
         h('button', { class: 'icon-btn', title: 'Refresh', onclick: () => this.refreshOutline() }, '↻')),
       h('div', { class: 'outline' }, this.outlineEls = d.items.map((it) => h('div', { class: `ol-item lvl${it.level} ${it.kind}`,
         title: `${relPath(it.file, this.project)}:${it.line}`, onclick: () => this.open(it.file, { line: it.line }) },
-        h('span', { class: 'ol-title' }, it.title || it.kind)))),
+        h('span', { class: 'ol-title' }, it.title || it.kind),
+        it.kind !== 'bibliography' ? h('button', { class: 'ol-ai', title: 'Review this section with AI, paragraph by paragraph',
+          onclick: (e) => { e.stopPropagation(); this.ai.reviewMenu(it, e.currentTarget); } }, '✦') : null))),
       d.todos.length ? h('details', { class: 'todos', open: true }, h('summary', null, `TODOs (${d.todos.length})`),
         d.todos.map((t) => h('div', { class: 'todo', onclick: () => this.open(t.file, { line: t.line }), title: `${relPath(t.file, this.project)}:${t.line}` },
           h('span', { class: 'todo-kind' }, t.kind), ' ', t.text || h('span', { class: 'dim' }, relPath(t.file, this.project) + ':' + t.line)))) : null,
@@ -905,11 +907,12 @@ export class Workspace {
     const info = this.ai.outlineInfo(this.outlineItems);
     const tips = { current: 'In the AI session, up to date', changed: 'Changed since the AI session saw it', new: 'Not yet seen by the AI session', none: 'Not yet seen by the AI session' };
     this.outlineEls.forEach((el, i) => {
-      el.querySelectorAll('.ol-ctx, .ol-rev').forEach((x) => x.remove());
-      if (!info) return;
+      el.querySelectorAll('.ol-ctx, .ol-rev, .ol-pend').forEach((x) => x.remove());
       const x = info[i];
-      el.prepend(h('span', { class: `ol-ctx st-${x.status}`, title: tips[x.status] || '' }));
-      if (x.revised) el.append(h('span', { class: 'ol-rev', title: `Revised ${x.revised}× in this AI session` }, `✦${x.revised}`));
+      const title = el.querySelector('.ol-title');
+      if (x.status) el.prepend(h('span', { class: `ol-ctx st-${x.status}`, title: tips[x.status] || '' }));
+      if (x.pending) title.after(h('span', { class: 'ol-pend', title: `${x.pending} AI suggestion${x.pending > 1 ? 's' : ''} waiting for you` }, x.pending));
+      if (x.revised) title.after(h('span', { class: 'ol-rev', title: `Revised ${x.revised}× in this AI session` }, `✦${x.revised}`));
     });
   }
 

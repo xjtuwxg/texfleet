@@ -536,6 +536,72 @@ def outline(main: str) -> dict:
     return {"items": items, "todos": todos, "files": files}
 
 
+INPUT_ANY = re.compile(r"\\(?P<inc>input|include|subfile|subfileinclude)\s*\{(?P<incarg>[^}]+)\}"
+                       r"|\\(?P<imp>import|subimport|inputfrom|includefrom)\s*\{(?P<impdir>[^}]*)\}\s*\{(?P<impfile>[^}]+)\}")
+
+
+def reading_order(main: str) -> list:
+    """Every source line of the paper in the order TeX reads it: [(file, line_number, text)].
+    An \\input line is followed by the lines of the file it inputs."""
+    root_dir = os.path.dirname(main)
+    out, visited = [], set()
+
+    def visit(path: str, depth: int) -> None:
+        if path in visited or depth > 20:
+            return
+        visited.add(path)
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                raw = f.read()
+        except OSError:
+            return
+        for i, (ln, code) in enumerate(zip(raw.split("\n"), strip_comments(raw).split("\n")), 1):
+            out.append((path, i, ln))
+            for m in INPUT_ANY.finditer(code):
+                if m.group("inc"):
+                    p = _resolve_input(root_dir, m.group("incarg"))
+                else:
+                    base = os.path.join(os.path.dirname(path) if m.group("imp").startswith("sub")
+                                        else root_dir, m.group("impdir"))
+                    p = _resolve_input(base, m.group("impfile"))
+                if p:
+                    visit(p, depth + 1)
+            if re.match(r"\s*\\end\s*\{document\}", code) and path == main:
+                return
+
+    visit(main, 0)
+    return out
+
+
+def section_spans(main: str, file: str, line: int) -> dict:
+    """The source lines of the outline item at file:line, up to the next item of the same or a
+    higher level, as contiguous spans: {"title", "level", "spans": [{file, line_from, line_to}]}."""
+    items = outline(main)["items"]
+    item = next((it for it in items if it["file"] == file and it["line"] == line), None)
+    if item is None:
+        raise ValueError(f"no section heading at {file}:{line}")
+    level = item["level"]
+    starts = {(it["file"], it["line"]): it["level"] for it in items}
+    seq = reading_order(main)
+    try:
+        i0 = next(i for i, (f, n, _) in enumerate(seq) if (f, n) == (file, line))
+    except StopIteration:
+        raise ValueError(f"{file}:{line} is not part of the paper")
+    spans = []
+    for f, n, text in seq[i0:]:
+        if (f, n) != (file, line) and starts.get((f, n), 99) <= level:
+            break
+        if re.match(r"\s*\\end\s*\{document\}", text):
+            break
+        if INPUT_ANY.fullmatch(text.strip()):
+            continue    # structure, not text: the input file's lines follow
+        if spans and spans[-1]["file"] == f and spans[-1]["line_to"] == n - 1:
+            spans[-1]["line_to"] = n
+        else:
+            spans.append({"file": f, "line_from": n, "line_to": n})
+    return {"title": item["title"], "level": level, "kind": item["kind"], "spans": spans}
+
+
 def word_count(main: str) -> int:
     """Rough word count of the paper text (commands and math removed)."""
     total = 0

@@ -111,6 +111,22 @@ block you may add at most three short bullet points about the most important cha
 
 ASK_RULES = "Answer concisely, in the language the author used. Do not edit any files."
 
+REVIEW_RULES = """\
+Go through the section paragraph by paragraph. For each paragraph that clearly benefits from the
+instruction, suggest one edit; skip paragraphs that are already good. Use the line numbers shown:
+
+<edit file="FILE" lines="FIRST-LAST">
+the new text for those whole lines, without line numbers
+<why>one short sentence on what changed and why</why>
+</edit>
+
+- An edit replaces whole lines: usually one paragraph, or a few sentences of one.
+- Keep LaTeX commands, \\label, \\cite, \\ref, math, figures and tables intact unless the instruction
+  says otherwise, and keep the language of the text.
+- Keep the whole paper in mind: terminology, notation and claims must stay consistent with it.
+- After the edits, add <summary>one or two sentences about the section</summary>.
+- Do not edit any files."""
+
 TASK_RULES = """\
 Make the change by editing the files directly, in the current directory. Keep the edits focused on
 the task. Do not run LaTeX: texfleet rebuilds the PDF when files change. When you are done, list the
@@ -184,6 +200,13 @@ def task_prompt(req: dict, main: str, quick: bool) -> str:
             where += f' (section "{sec}")'
     else:
         where = ""
+    if action == "review":
+        rv = req["_review"]
+        parts.append(f'Review the {rv["kind"]} "{rv["title"]}" (below, with line numbers).\n'
+                     f"Instruction: {instr or 'Polish the writing: clarity, flow and grammar.'}")
+        parts.append(REVIEW_RULES)
+        parts.append(rv["numbered"])
+        return "\n\n".join(parts)
     if action == "edit":
         parts.append(f"Revise the passage below from {where}.\nInstruction: {instr or 'Polish the writing.'}")
         parts.append(EDIT_RULES)
@@ -202,6 +225,71 @@ def task_prompt(req: dict, main: str, quick: bool) -> str:
     if req.get("selection"):
         parts.append(f"<passage>\n{req['selection']}\n</passage>")
     return "\n\n".join(parts)
+
+
+MAX_SECTION_CHARS = 150_000
+
+
+def prepare_review(main: str, file: str, line: int) -> dict:
+    """The section at file:line with its lines numbered, plus a snapshot of those lines."""
+    try:
+        sec = latex.section_spans(main, file, line)
+    except ValueError as e:
+        raise AiError(400, str(e))
+    base = os.path.dirname(main)
+    cache, snap, blocks, total = {}, {}, [], 0
+    for sp in sec["spans"]:
+        f = sp["file"]
+        if f not in cache:
+            cache[f] = read_file(f).split("\n")
+        lines = cache[f][sp["line_from"] - 1:sp["line_to"]]
+        snap.setdefault(f, {}).update({sp["line_from"] + i: t for i, t in enumerate(lines)})
+        total += sum(len(t) for t in lines)
+        width = len(str(sp["line_to"]))
+        body = "\n".join(f"{sp['line_from'] + i:>{width}}| {t}" for i, t in enumerate(lines))
+        blocks.append(f'<lines file="{os.path.relpath(f, base)}" from="{sp["line_from"]}" '
+                      f'to="{sp["line_to"]}">\n{body}\n</lines>')
+    if total > MAX_SECTION_CHARS:
+        raise AiError(413, f'"{sec["title"]}" is too long to review at once ({total:,} characters): '
+                           "review its subsections instead")
+    sec["numbered"] = "\n".join(blocks)
+    sec["snapshot"] = snap
+    sec["base"] = base
+    return sec
+
+
+EDIT_BLOCK = re.compile(r'<edit\s+file="([^"]+)"\s+lines="(\d+)(?:\s*-\s*(\d+))?"\s*>(.*?)</edit>'
+                        r'(?:\s*<why>(.*?)</why>)?', re.S)
+
+
+def parse_review(text: str, rv: dict):
+    """The <edit> blocks of a review answer, checked against the lines that were sent."""
+    snap, base = rv["snapshot"], rv["base"]
+    edits, taken = [], {}
+    for m in EDIT_BLOCK.finditer(text):
+        f = os.path.normpath(os.path.join(base, m.group(1)))
+        a = int(m.group(2))
+        b = int(m.group(3) or a)
+        lines = snap.get(f, {})
+        if b < a or not all(n in lines for n in range(a, b + 1)):
+            continue
+        if any(n in taken.get(f, set()) for n in range(a, b + 1)):
+            continue    # overlaps an earlier edit
+        body = m.group(4)
+        why = re.search(r"<why>(.*?)</why>", body, re.S)
+        why = why.group(1) if why else (m.group(5) or "")
+        body = re.sub(r"<why>.*?</why>", "", body, flags=re.S)
+        body = re.sub(r"^\s*```[a-z]*\s*\n|\n\s*```\s*$", "", body.strip("\n"))
+        body = body.strip("\n")
+        original = "\n".join(lines[n] for n in range(a, b + 1))
+        if body.strip() == original.strip():
+            continue
+        taken.setdefault(f, set()).update(range(a, b + 1))
+        edits.append({"file": f, "line_from": a, "line_to": b, "original": original,
+                      "revised": body, "why": why.strip()})
+    summary = re.search(r"<summary>(.*?)</summary>", text, re.S)
+    edits.sort(key=lambda e: (rv["order"].get(e["file"], 0), e["line_from"]))
+    return edits, summary.group(1).strip() if summary else ""
 
 
 def extract_latex(text: str):
@@ -469,6 +557,11 @@ class Job:
             out["answer"] = self.answer
             if self.action == "edit" and self.answer and not self.error:
                 out["replacement"], out["remarks"] = extract_latex(self.answer)
+            if self.action == "review" and self.answer and not self.error:
+                out["edits"], out["summary"] = parse_review(self.answer, self.req["_review"])
+        if self.action == "review":
+            rv = self.req["_review"]
+            out["section"] = {"title": rv["title"], "level": rv["level"], "spans": rv["spans"]}
         return out
 
 
@@ -658,13 +751,20 @@ class AI:
     def start(self, req: dict) -> Job:
         if not self.enabled:
             raise AiError(403, "AI features are disabled in this machine's config")
-        if req.get("action") not in ("edit", "ask", "task"):
-            raise AiError(400, "action must be edit, ask or task")
+        if req.get("action") not in ("edit", "ask", "task", "review"):
+            raise AiError(400, "action must be edit, ask, task or review")
         if req.get("mode") not in ("quick", "session"):
             raise AiError(400, "mode must be quick or session")
         if req["mode"] == "session" and not req.get("main"):
             raise AiError(400, "a paper session needs a main .tex file")
         adapter = self.adapter(req.get("agent") or "")
+        if req["action"] == "review":
+            if not req.get("main") or not req.get("file") or not req.get("line_from"):
+                raise AiError(400, "a section review needs the paper and the section heading")
+            rv = prepare_review(req["main"], req["file"], req["line_from"])
+            rv["order"] = {f: i for i, f in enumerate(dict.fromkeys(sp["file"] for sp in rv["spans"]))}
+            req["_review"] = rv
+            req["selection"] = ""
         job = Job(req, adapter)
         if job.mode == "session":
             key = Sessions.key(job.main, job.agent)

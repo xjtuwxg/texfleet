@@ -94,7 +94,7 @@ one server on your tailnet directly with `texfleet serve --bind 127.0.0.1 --bind
 | **Build** | `latexmk` with pdfLaTeX, XeLaTeX or LuaLaTeX, or your own command · errors and warnings mapped to files and lines |
 | **PDF** | pdf.js viewer with text selection and links · pinch zoom · SyncTeX in both directions |
 | **Data** | CSV/TSV as tables · images · per-file `git diff` · drag-and-drop upload |
-| **AI** | Revise a selection with presets or your own instruction · inline word diff to accept, edit or reject · ask about the paper · let the agent edit files or fix a build error |
+| **AI** | Revise a selection with presets or your own instruction · review a whole section paragraph by paragraph · inline word diffs to accept, edit or reject · ask about the paper · let the agent edit files or fix a build error |
 
 <details>
 <summary><b>AI agents</b></summary>
@@ -109,6 +109,12 @@ existing subscription. Pick the agent and the mode in the **✦ AI** tab:
   seen and whether they changed since, how full its context is, and which sections it revised.
   `Copy terminal command` continues the same conversation in a terminal (`claude --resume …`).
 - **Quick**: a one-off request with the passage and the text around it, for small fixes.
+
+To go through a paper section by section, hover a section in the Outline and click **✦** (or use
+**Review section…** in the `⌘K` box). The agent suggests edits paragraph by paragraph; each appears in the
+text as a diff to accept or reject, `Next ↓` moves through them, and **Review next section →** continues
+with the same instruction. Because changed files go back to the session, the agent knows which of its
+suggestions you kept. Unresolved suggestions survive a page reload.
 
 `.texfleet-notes.md` next to the main file holds standing notes (venue, terminology, style) that start
 every session. Revisions only read files; **Edit files** and **✦ Fix** let the agent change files, and
