@@ -149,9 +149,9 @@ def git_info(path: str):
     branch, ahead, behind = "?", 0, 0
     if lines and lines[0].startswith("## "):
         head = lines[0][3:]
+        if head.startswith("No commits yet on "):
+            head = head[len("No commits yet on "):]
         branch = head.split("...")[0].split(" ")[0]
-        if branch.startswith("No commits yet on "):
-            branch = head.rsplit(" ", 1)[-1]
         m = re.search(r"ahead (\d+)", head)
         ahead = int(m.group(1)) if m else 0
         m = re.search(r"behind (\d+)", head)

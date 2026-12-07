@@ -82,7 +82,7 @@ texfleet stop && texfleet open
 
 | | |
 |---|---|
-| **项目** | 自动发现根目录下的 git 仓库和论文目录 · 置顶、筛选、手动添加 · git 分支与改动 · 每个项目的 tmux 会话 |
+| **项目** | 自动发现根目录下的 git 仓库和论文目录 · 默认只显示最近活跃的论文项目，其余（包括不含 LaTeX 的目录）点一下展开 · 置顶、筛选、手动添加 · git 分支与改动 · 每个项目的 tmux 会话 |
 | **编辑器** | CodeMirror，LaTeX 语法高亮 · 标签页、自动保存、拼写检查、Vim 键位 · 快速打开、全项目搜索 · 带 `\todo` 和字数统计的大纲 |
 | **编译** | `latexmk`（pdfLaTeX / XeLaTeX / LuaLaTeX）或自定义命令 · 错误与警告定位到文件和行 |
 | **PDF** | 基于 pdf.js，支持文字选择和链接 · 双指缩放 · 双向 SyncTeX |
@@ -128,6 +128,7 @@ texfleet 本身不调用任何模型 API，而是在论文所在的机器上，�
 {
   "name": "laptop",
   "roots": ["~/workspace"],
+  "discover_depth": 3,
   "port": 7878,
   "bind": ["127.0.0.1"],
   "machines": [
@@ -136,6 +137,10 @@ texfleet 本身不调用任何模型 API，而是在论文所在的机器上，�
   ]
 }
 ```
+
+根目录下的文件夹满足以下任一条件即算作项目：是 git 仓库、含有 `.texfleet.json`、或直接包含带
+`\documentclass` 的 `.tex` 文件，所以没有 git 的论文目录也能被发现。texfleet 最多向下查找
+`discover_depth` 层，且不进入已识别项目的子目录；其他位置的项目可以用 **+ Add folder** 手动添加。
 
 单篇论文的编译设置写在主 `.tex` 文件旁的 `.texfleet.json` 中：
 

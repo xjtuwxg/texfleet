@@ -89,7 +89,7 @@ one server on your tailnet directly with `texfleet serve --bind 127.0.0.1 --bind
 
 | | |
 |---|---|
-| **Projects** | Git repos and paper folders found under your roots · pin, filter, add folders · git branch and changes · tmux sessions per project |
+| **Projects** | Git repos and paper folders found under your roots · recently active papers first; the rest, and folders without LaTeX, one click away · pin, filter, add folders · git branch and changes · tmux sessions per project |
 | **Editor** | CodeMirror with LaTeX highlighting · tabs, autosave, spell check, Vim keys · quick open, project search · outline with `\todo` items and word count |
 | **Build** | `latexmk` with pdfLaTeX, XeLaTeX or LuaLaTeX, or your own command · errors and warnings mapped to files and lines |
 | **PDF** | pdf.js viewer with text selection and links · pinch zoom · SyncTeX in both directions |
@@ -148,6 +148,7 @@ texfleet reloads and rebuilds. Set `"ai": {"enabled": false}` in a machine's con
 {
   "name": "laptop",
   "roots": ["~/workspace"],
+  "discover_depth": 3,
   "port": 7878,
   "bind": ["127.0.0.1"],
   "machines": [
@@ -156,6 +157,11 @@ texfleet reloads and rebuilds. Set `"ai": {"enabled": false}` in a machine's con
   ]
 }
 ```
+
+A folder under a root is a project if it is a git repo, has a `.texfleet.json`, or holds a
+`.tex` file with `\documentclass`, so papers without git are found too. texfleet looks up to
+`discover_depth` levels below each root and not inside a project's subfolders; add anything
+else with **+ Add folder**.
 
 Per-paper build settings go in `.texfleet.json` next to the main `.tex` file:
 

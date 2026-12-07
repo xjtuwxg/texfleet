@@ -7,7 +7,7 @@ import { h, clear, fill, store, modal, toast } from './util.js';
 
 const DEFAULTS = {
   theme: 'auto', autosave: true, buildOnSave: true, autoBuild: true, vim: false, wrap: true, spellcheck: true,
-  hideAux: true, fontSize: 14, aiButton: true,
+  hideAux: true, fontSize: 14, aiButton: true, homeLimit: 8,
 };
 
 class App {
@@ -88,6 +88,8 @@ class App {
       ['auto', 'light', 'dark'].map((t) => h('option', { value: t, selected: s.theme === t }, t)));
     const font = h('input', { type: 'number', min: 10, max: 24, value: s.fontSize, style: { width: '4em' },
       onchange: (e) => { s.fontSize = Math.max(10, Math.min(24, +e.target.value || 14)); this.saveSettings(); } });
+    const limit = h('input', { type: 'number', min: 0, max: 200, value: s.homeLimit, style: { width: '4em' },
+      onchange: (e) => { s.homeLimit = Math.max(0, Math.min(200, Math.round(+e.target.value) || 0)); this.saveSettings(); } });
     modal(h('div', { class: 'dialog settings' },
       h('h3', null, 'Settings'),
       box('autosave', 'Autosave while typing', 'Saves about a second after you stop typing'),
@@ -98,6 +100,7 @@ class App {
       box('vim', 'Vim key bindings'),
       box('hideAux', 'Hide LaTeX auxiliary files (.aux, .log, …)'),
       box('aiButton', 'Show the ✦ AI button when text is selected', 'Revise with the agent CLI on the paper\'s machine; ⌘/Ctrl-K works either way'),
+      h('div', { class: 'set-row', title: 'Pinned projects are always shown; 0 shows every project' }, 'Projects shown per machine ', limit),
       h('div', { class: 'set-row' }, 'Editor font size ', font),
       h('div', { class: 'set-row' }, 'Theme ', theme),
       h('p', { class: 'dim small' }, 'Shortcuts: ⌘/Ctrl-S save (and build) · ⌘/Ctrl-Enter build · ⌘/Ctrl-P go to file · ⌘/Ctrl-Shift-F search · ⌘/Ctrl-J show cursor in PDF · ⌘/Ctrl-K revise selection with AI · ⌘/Ctrl-/ comment · ⌘/Ctrl-B/I bold/emph · double-click PDF → source')));

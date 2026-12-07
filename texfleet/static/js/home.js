@@ -82,12 +82,14 @@ export class Home {
   renderMachine(m) {
     const d = this.data[m.name] || {};
     const home = d.info && d.info.home;
+    const headMore = h('span', { class: 'machine-more' });
     const head = h('div', { class: 'machine-head' },
       h('h2', null, m.name),
       h('span', { class: `badge ${m.status}` }, d.loading && !d.projects ? 'connecting…' : m.status),
       d.info ? h('span', { class: 'dim' }, `${d.info.platform} · ${d.info.roots.map((r) => tildify(r, home)).join(', ')}`) : null,
       d.info && !d.info.tools.latexmk ? h('span', { class: 'warn-text', title: 'Papers can be edited here but not compiled' }, 'no latexmk') : null,
       h('span', { class: 'spacer' }),
+      headMore,
       h('button', { class: 'btn small', onclick: () => this.addProject(m.name) }, '+ Add folder'));
     const sec = h('section', { class: 'machine' }, head);
     if (d.error) {
@@ -103,16 +105,50 @@ export class Home {
     const f = this.filter.trim().toLowerCase();
     let projects = d.projects.filter((p) => !f || p.name.toLowerCase().includes(f) || p.path.toLowerCase().includes(f) ||
       p.papers.some((x) => x.rel.toLowerCase().includes(f)));
-    projects.sort((a, b) => (b.pinned - a.pinned) || ((b.papers.length > 0) - (a.papers.length > 0)) || (b.modified - a.modified));
+    // Activity: the newest file in the project, or when it was last opened here, whichever is later.
+    const opened = new Map(store.get('recent', []).filter((r) => r.machine === m.name).map((r) => [r.project, r.ts]));
+    const active = (p) => Math.max(p.modified || 0, opened.get(p.path) || 0);
+    const tex = (p) => p.papers.some((x) => !x.minor);
+    projects.sort((a, b) => (b.pinned - a.pinned) || (tex(b) - tex(a)) || (active(b) - active(a)));
     if (!projects.length) {
       sec.append(h('div', { class: 'dim pad' }, f ? 'No matching projects.' : 'No projects found under the roots. Use “+ Add folder”.'));
       return sec;
     }
+    // Without a filter, show the pinned projects and the most recently active ones with a paper (or added by
+    // hand); the rest, folders without LaTeX included, behind a button.
+    const limit = Math.max(0, +this.app.settings.homeLimit || 0);
+    const expanded = store.get('home.expanded', {});
+    let shown = projects, more = null;
+    if (!f) {
+      const keep = new Set(projects.filter((p) => p.pinned).map((p) => p.path));
+      const room = limit ? Math.max(0, limit - keep.size) : Infinity;
+      [...projects].filter((p) => !p.pinned && (tex(p) || p.added)).sort((a, b) => active(b) - active(a))
+        .slice(0, room).forEach((p) => keep.add(p.path));
+      if (!expanded[m.name]) shown = projects.filter((p) => keep.has(p.path));
+      const hidden = projects.filter((p) => !keep.has(p.path));
+      const rest = hidden.length, plain = hidden.filter((p) => !tex(p)).length;
+      if (rest > 0) {
+        const toggle = () => {
+          const e = store.get('home.expanded', {});
+          if (e[m.name]) delete e[m.name]; else e[m.name] = true;
+          store.set('home.expanded', e);
+          this.render();
+        };
+        const button = () => h('button', { class: 'btn small home-more', onclick: toggle,
+          title: expanded[m.name] ? '' : hidden.map((p) => p.name).join(', ') },
+          expanded[m.name] ? 'Show fewer ▴' : `Show ${rest} more${plain ? ` (${plain} without LaTeX)` : ''} ▾`);
+        more = button();
+        headMore.append(button());   // also in the header, so a long list can be folded without scrolling
+      }
+    }
     const grid = h('div', { class: 'cards' });
-    for (const p of projects) grid.append(this.renderCard(m, p, d));
-    sec.append(grid);
+    for (const p of shown) grid.append(this.renderCard(m, p, d));
+    sec.append(shown.length ? grid : h('div', { class: 'dim' }, 'No LaTeX projects here.'));
+    if (more) sec.append(h('div', { class: 'home-more-row' }, more));
     return sec;
   }
+
+  applySettings() { this.render(); }
 
   renderCard(m, p, d) {
     const home = d.info && d.info.home;

@@ -143,6 +143,17 @@ class Outline(TempTree):
         self.assertTrue(papers[1]["minor"])
         self.assertEqual(papers[0]["class"], "acmart")
 
+    def test_papers_without_git_and_new_repos(self):
+        self.write("group/nogit/main.tex", "\\documentclass{article}\n")
+        self.write("group/nogit/sec/intro.tex", "\\documentclass{article}\n")   # inside a project: not separate
+        found = projects.discover([self.tmp], 3)
+        self.assertEqual(found, [os.path.join(self.tmp, "group", "nogit")])
+        if shutil.which("git"):
+            repo = os.path.join(self.tmp, "fresh")
+            subprocess.run(["git", "init", "-q", "-b", "draft", repo], check=True)
+            self.write("fresh/main.tex", "\\documentclass{article}\n")
+            self.assertEqual(projects.git_info(repo), {"branch": "draft", "dirty": 1, "ahead": 0, "behind": 0})
+
     def test_engine_detection(self):
         main = self.write("p/main.tex", "% !TeX program = xelatex\n\\documentclass{article}\n")
         self.assertEqual(latex.detect_engine(main, {}), "xelatex")
