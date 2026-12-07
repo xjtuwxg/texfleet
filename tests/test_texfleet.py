@@ -259,6 +259,119 @@ class Server(TempTree):
         self.assertEqual(self.req("GET", "/static/../server.py", auth=False)[0], 404)
         self.assertEqual(self.req("GET", "/m/nowhere/api/info")[0], 502)
 
+    def test_ai_endpoints(self):
+        st, _, data = self.req("GET", "/api/ai/agents")
+        self.assertEqual(st, 200)
+        self.assertIn("agents", json.loads(data))
+        main = os.path.join(self.root, "proj", "main.tex")
+        st, _, data = self.req("GET", f"/api/ai/session?main={main}&agent=claude")
+        self.assertEqual((st, json.loads(data)["exists"]), (200, False))
+        st, _, _ = self.req("POST", "/api/ai/run", {"agent": "nope", "mode": "quick", "action": "edit",
+                                                    "main": main}, {"X-Texfleet": "1"})
+        self.assertEqual(st, 404)
+        st, _, _ = self.req("POST", "/api/ai/run", {"agent": "claude", "mode": "quick", "action": "edit",
+                                                    "main": "/etc/hosts"}, {"X-Texfleet": "1"})
+        self.assertEqual(st, 403)
+
+
+FAKE_CLAUDE = r"""#!/usr/bin/env python3
+# Stands in for `claude -p --output-format stream-json`: records its argv and prompt, answers.
+import json, os, sys
+argv = sys.argv[1:]
+prompt = sys.stdin.read()
+with open(os.environ["FAKE_AGENT_LOG"], "a") as f:
+    f.write(json.dumps({"argv": argv, "prompt": prompt}) + "\n")
+sid = argv[argv.index("--resume") + 1] if "--resume" in argv else "sess-1"
+def out(ev):
+    print(json.dumps(ev), flush=True)
+out({"type": "system", "subtype": "init", "session_id": sid})
+out({"type": "assistant", "session_id": sid, "message": {"content": [
+    {"type": "tool_use", "name": "Read", "input": {"file_path": "sec/a.tex"}},
+    {"type": "text", "text": "```latex\nREVISED\n```\n- tightened"}],
+    "usage": {"input_tokens": 10, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}})
+out({"type": "result", "subtype": "success", "is_error": False, "session_id": sid,
+     "result": "```latex\nREVISED\n```\n- tightened", "modelUsage": {"m": {"contextWindow": 200000}}})
+"""
+
+
+class Agents(TempTree):
+    def setUp(self):
+        super().setUp()
+        os.environ["TEXFLEET_HOME"] = os.path.join(self.tmp, "home")
+        self.log = os.path.join(self.tmp, "agent.log")
+        os.environ["FAKE_AGENT_LOG"] = self.log
+        fake = self.write("bin/claude", FAKE_CLAUDE)
+        os.chmod(fake, 0o755)
+        self.main = self.write("paper/main.tex", "\\documentclass{article}\n\\begin{document}\n"
+                               "\\input{sec/a}\n\\input{sec/b}\n\\end{document}\n")
+        self.a = self.write("paper/sec/a.tex", "\\section{Intro}\nAlpha text.\n")
+        self.b = self.write("paper/sec/b.tex", "\\section{Design}\nBeta text.\n")
+        from texfleet import agents
+        self.agents = agents
+        self.ai = agents.AI({"ai": {"agents": {"claude": {"path": fake}, "codex": {"enabled": False},
+                                               "opencode": {"enabled": False}}}})
+
+    def run_job(self, **req):
+        base = {"agent": "claude", "main": self.main, "cwd": os.path.dirname(self.main), "file": self.a,
+                "line_from": 2, "line_to": 2, "selection": "Alpha text.", "instruction": "polish"}
+        job = self.ai.start(dict(base, **req))
+        for _ in range(200):
+            if job.state != "running":
+                break
+            time.sleep(0.05)
+        calls = [json.loads(ln) for ln in read(self.log).splitlines()]
+        return job.view(), calls[-1]
+
+    def test_helpers(self):
+        self.assertEqual(self.agents.extract_latex("ok:\n```latex\nA\nB\n```\n- why"), ("A\nB", "ok:\n\n- why"))
+        self.assertEqual(self.agents.extract_latex("plain"), ("plain", ""))
+        self.assertEqual(self.agents.strip_notes(self.agents.NOTES_TEMPLATE), "")
+        self.assertIn("ACM CCS", self.agents.strip_notes(self.agents.NOTES_TEMPLATE.replace(
+            "Venue and page limit:", "Venue and page limit: ACM CCS")))
+
+    def test_quick_edit(self):
+        view, call = self.run_job(mode="quick", action="edit", before="\\section{Intro}")
+        self.assertEqual(view["state"], "done", view["error"])
+        self.assertEqual((view["replacement"], view["remarks"]), ("REVISED", "- tightened"))
+        self.assertIn("--no-session-persistence", call["argv"])
+        self.assertEqual(call["argv"][call["argv"].index("--tools") + 1], "Read,Grep,Glob")
+        self.assertIn("<passage>\nAlpha text.\n</passage>", call["prompt"])
+        self.assertIn('section "Intro"', call["prompt"])
+        self.assertNotIn("Beta text.", call["prompt"])      # quick mode does not send the paper
+        self.assertFalse(self.ai.sessions.describe(self.main, "claude")["exists"])
+
+    def test_session_sends_paper_then_changes(self):
+        self.write("paper/.texfleet-notes.md", "Venue: USENIX Security\n")
+        view, call = self.run_job(mode="session", action="edit")
+        self.assertEqual(view["state"], "done", view["error"])
+        self.assertNotIn("--resume", call["argv"])
+        for text in ("Alpha text.", "Beta text.", "\\input{sec/a}", "USENIX Security"):
+            self.assertIn(text, call["prompt"])
+        d = self.ai.sessions.describe(self.main, "claude")
+        self.assertEqual((d["session_id"], d["turns"], d["context_tokens"], d["context_window"]),
+                         ("sess-1", 1, 1010, 200000))
+        self.assertEqual({f["status"] for f in d["files"]}, {"current"})
+        time.sleep(0.01)
+        self.write("paper/sec/b.tex", "\\section{Design}\nBeta text, revised by hand.\n")
+        d = self.ai.sessions.describe(self.main, "claude")
+        self.assertEqual({os.path.basename(f["path"]): f["status"] for f in d["files"]},
+                         {"main.tex": "current", "a.tex": "current", "b.tex": "changed"})
+        view, call = self.run_job(mode="session", action="task", instruction="fix it", selection="")
+        self.assertEqual(call["argv"][call["argv"].index("--resume") + 1], "sess-1")
+        self.assertIn("acceptEdits", call["argv"])
+        self.assertIn("revised by hand", call["prompt"])
+        self.assertNotIn("Alpha text.", call["prompt"])     # unchanged files are not sent again
+        d = self.ai.sessions.describe(self.main, "claude")
+        self.assertEqual((d["turns"], {f["status"] for f in d["files"]}), (2, {"current"}))
+        self.ai.sessions.save(self.main, "claude", None)
+        self.assertFalse(self.ai.sessions.describe(self.main, "claude")["exists"])
+
+    def test_unknown_or_missing_agent(self):
+        with self.assertRaises(self.agents.AiError):
+            self.ai.start({"agent": "codex", "mode": "quick", "action": "edit", "cwd": self.tmp})
+        with self.assertRaises(self.agents.AiError):
+            self.ai.start({"agent": "claude", "mode": "session", "action": "edit", "cwd": self.tmp})
+
 
 class Packaging(unittest.TestCase):
     def test_zipapp_runs(self):

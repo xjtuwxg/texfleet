@@ -29,6 +29,9 @@ and read the PDF side by side, with two-way SyncTeX. Built for research repos wh
   Nothing is exposed to the network, and nothing has to be installed by hand on the remote.
 - **Live with your AI agent.** Edits made on disk appear in place with the changed lines highlighted.
   Conflicts with your unsaved edits are caught, not overwritten, and the PDF rebuilds when paper files change.
+- **AI that has read your paper.** Select text, press `⌘K`, and Claude Code, Codex or opencode (the CLI
+  you already use, with your subscription) proposes a revision as an inline diff. A per-paper session keeps
+  the whole paper in context, and texfleet shows what the agent has seen.
 - **A real LaTeX loop.** `latexmk` builds, a clickable problems list, `⌘J` to find the cursor in the PDF,
   and double-click the PDF to jump back to the source.
 - **Tiny.** Pure Python standard library, ~800 KB, no Node and no database. Runs on Linux and macOS.
@@ -91,6 +94,28 @@ one server on your tailnet directly with `texfleet serve --bind 127.0.0.1 --bind
 | **Build** | `latexmk` with pdfLaTeX, XeLaTeX or LuaLaTeX, or your own command · errors and warnings mapped to files and lines |
 | **PDF** | pdf.js viewer with text selection and links · pinch zoom · SyncTeX in both directions |
 | **Data** | CSV/TSV as tables · images · per-file `git diff` · drag-and-drop upload |
+| **AI** | Revise a selection with presets or your own instruction · inline word diff to accept, edit or reject · ask about the paper · let the agent edit files or fix a build error |
+
+<details>
+<summary><b>AI agents</b></summary>
+
+texfleet does not call a model API. It runs the agent CLI you have installed and signed in to on the machine
+where the paper lives (`claude`, `codex` or `opencode`), in its non-interactive mode, so it uses your
+existing subscription. Pick the agent and the mode in the **✦ AI** tab:
+
+- **Paper session** (default): one conversation per paper and agent. The first request sends the whole
+  paper (main file and every `\input` file) and your notes; later requests resume the same conversation
+  and send only the files that changed since. The AI tab and the outline show which files the agent has
+  seen and whether they changed since, how full its context is, and which sections it revised.
+  `Copy terminal command` continues the same conversation in a terminal (`claude --resume …`).
+- **Quick**: a one-off request with the passage and the text around it, for small fixes.
+
+`.texfleet-notes.md` next to the main file holds standing notes (venue, terminology, style) that start
+every session. Revisions only read files; **Edit files** and **✦ Fix** let the agent change files, and
+texfleet reloads and rebuilds. Set `"ai": {"enabled": false}` in a machine's config to turn this off, or
+`"ai": {"agents": {"claude": {"model": "…", "args": [...]}}}` to pass options to an agent.
+
+</details>
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
@@ -102,6 +127,7 @@ one server on your tailnet directly with `texfleet serve --bind 127.0.0.1 --bind
 | `⌘P` | `Ctrl-P` | go to file |
 | `⇧⌘F` | `Ctrl-Shift-F` | search project |
 | `⌘J` | `Ctrl-J` | show cursor position in the PDF |
+| `⌘K` | `Ctrl-K` | revise the selection (or paragraph) with AI |
 | `⌘/` · `⌘B` · `⌘I` | `Ctrl-/` · `Ctrl-B` · `Ctrl-I` | comment · `\textbf` · `\emph` |
 | double-click PDF | | jump to the source line |
 

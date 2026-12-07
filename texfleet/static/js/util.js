@@ -179,11 +179,10 @@ export function highlightHits(text, hits) {
   return out;
 }
 
-// ---------------------------------------------------------------- line diff
+// ---------------------------------------------------------------- diffs
 
-export function lineDiff(a, b) {
-  // Myers diff over lines; returns [{op:' '|'-'|'+', text}]. Falls back to a block replace if huge.
-  const A = a.split('\n'), B = b.split('\n');
+export function seqDiff(A, B) {
+  // Myers diff of two arrays; returns [{op:' '|'-'|'+', text}]. Falls back to a block replace if huge.
   let s = 0;
   while (s < A.length && s < B.length && A[s] === B[s]) s++;
   let ea = A.length, eb = B.length;
@@ -220,4 +219,30 @@ export function lineDiff(a, b) {
     mid.reverse();
   }
   return head.concat(mid, tail);
+}
+
+export const lineDiff = (a, b) => seqDiff(a.split('\n'), b.split('\n'));
+
+// Word-level diff for prose: words, whitespace runs and punctuation are separate tokens.
+// Adjacent pieces with the same op are merged.
+export function wordDiff(a, b) {
+  const tok = (s) => s.match(/\s+|\\[a-zA-Z@]+\*?|[\p{L}\p{N}_'’-]+|[^\s]/gu) || [];
+  const segs = [];
+  for (const p of seqDiff(tok(a), tok(b))) {
+    const last = segs[segs.length - 1];
+    if (last && last.op === p.op) last.text += p.text; else segs.push({ ...p });
+  }
+  // Group nearby changes into one "old phrase → new phrase" pair: unchanged whitespace between two
+  // changes is folded into both sides, so the result reads as phrases, not interleaved fragments.
+  const out = [];
+  let del = '', ins = '';
+  const flush = () => { if (del) out.push({ op: '-', text: del }); if (ins) out.push({ op: '+', text: ins }); del = ins = ''; };
+  segs.forEach((p, i) => {
+    if (p.op === '-') del += p.text;
+    else if (p.op === '+') ins += p.text;
+    else if ((del || ins) && !p.text.trim() && segs[i + 1] && segs[i + 1].op !== ' ') { del += p.text; ins += p.text; }
+    else { flush(); out.push(p); }
+  });
+  flush();
+  return out;
 }

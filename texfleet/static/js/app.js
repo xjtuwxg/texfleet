@@ -7,7 +7,7 @@ import { h, clear, fill, store, modal, toast } from './util.js';
 
 const DEFAULTS = {
   theme: 'auto', autosave: true, buildOnSave: true, autoBuild: true, vim: false, wrap: true, spellcheck: true,
-  hideAux: true, fontSize: 14,
+  hideAux: true, fontSize: 14, aiButton: true,
 };
 
 class App {
@@ -97,9 +97,10 @@ class App {
       box('spellcheck', 'Spell check (LaTeX, Markdown)'),
       box('vim', 'Vim key bindings'),
       box('hideAux', 'Hide LaTeX auxiliary files (.aux, .log, …)'),
+      box('aiButton', 'Show the ✦ AI button when text is selected', 'Revise with the agent CLI on the paper\'s machine; ⌘/Ctrl-K works either way'),
       h('div', { class: 'set-row' }, 'Editor font size ', font),
       h('div', { class: 'set-row' }, 'Theme ', theme),
-      h('p', { class: 'dim small' }, 'Shortcuts: ⌘/Ctrl-S save (and build) · ⌘/Ctrl-Enter build · ⌘/Ctrl-P go to file · ⌘/Ctrl-Shift-F search · ⌘/Ctrl-J show cursor in PDF · ⌘/Ctrl-/ comment · ⌘/Ctrl-B/I bold/emph · double-click PDF → source')));
+      h('p', { class: 'dim small' }, 'Shortcuts: ⌘/Ctrl-S save (and build) · ⌘/Ctrl-Enter build · ⌘/Ctrl-P go to file · ⌘/Ctrl-Shift-F search · ⌘/Ctrl-J show cursor in PDF · ⌘/Ctrl-K revise selection with AI · ⌘/Ctrl-/ comment · ⌘/Ctrl-B/I bold/emph · double-click PDF → source')));
   }
 
   login() {

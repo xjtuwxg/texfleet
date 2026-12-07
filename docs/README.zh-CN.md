@@ -26,6 +26,7 @@
 - **一个面板看全部机器**：笔记本、实验室服务器、GPU 服务器上的项目一目了然，包括其中的论文、git 状态，以及正在这些项目里运行的 tmux 会话。
 - **在数据所在的机器上写作**：通过 `ssh`（支持 Tailscale 主机名）远程编辑和编译。不对外暴露任何端口，远程机器也不需要手动安装。
 - **与 AI 助手协同**：磁盘上的修改会直接刷新到编辑器并高亮改动行；与你未保存的修改冲突时会提示，而不是直接覆盖；论文文件一变就自动重新编译 PDF。
+- **读过整篇论文的 AI**：选中文字按 `⌘K`，由你已在用的 Claude Code、Codex 或 opencode（使用你现有的订阅）给出修改建议，以行内 diff 显示。每篇论文一个会话，全文都在上下文里，texfleet 会显示 agent 已经看过哪些内容。
 - **完整的 LaTeX 工作流**：`latexmk` 编译、可点击跳转的错误列表、`⌘J` 定位光标在 PDF 中的位置、双击 PDF 跳回源码。
 - **轻量**：纯 Python 标准库实现，约 800 KB，不依赖 Node 和数据库，支持 Linux 与 macOS。
 
@@ -86,6 +87,19 @@ texfleet stop && texfleet open
 | **编译** | `latexmk`（pdfLaTeX / XeLaTeX / LuaLaTeX）或自定义命令 · 错误与警告定位到文件和行 |
 | **PDF** | 基于 pdf.js，支持文字选择和链接 · 双指缩放 · 双向 SyncTeX |
 | **数据** | CSV/TSV 表格视图 · 图片预览 · 单文件 `git diff` · 拖拽上传 |
+| **AI** | 用预设或自定义指令改写选中内容 · 行内逐词 diff，可接受、编辑或拒绝 · 就论文提问 · 让 agent 直接改文件或修复编译错误 |
+
+<details>
+<summary><b>AI agent</b></summary>
+
+texfleet 本身不调用任何模型 API，而是在论文所在的机器上，以非交互模式运行你已安装并登录的 agent 命令行（`claude`、`codex` 或 `opencode`），因此用的是你现有的订阅。在 **✦ AI** 标签页中选择 agent 和模式：
+
+- **论文会话**（默认）：每篇论文、每个 agent 一个会话。第一次请求会发送整篇论文（主文件及所有 `\input` 的文件）和你的笔记；之后的请求续接同一个会话，只发送自上次以来改动过的文件。AI 标签页和大纲会显示 agent 看过哪些文件、之后是否有改动、上下文占用了多少，以及改过哪些章节。点 `Copy terminal command` 可在终端里继续同一段对话（如 `claude --resume …`）。
+- **快速**：单次请求，只发送选中段落及其前后文，适合小修改。
+
+主文件旁的 `.texfleet-notes.md` 用来写长期有效的说明（投稿会议、术语、写作风格），每个会话开始时都会发送。改写只读取文件；**Edit files** 和 **✦ Fix** 会让 agent 直接修改文件，texfleet 随后自动刷新并重新编译。在某台机器的配置里设置 `"ai": {"enabled": false}` 可关闭此功能，或用 `"ai": {"agents": {"claude": {"model": "…", "args": [...]}}}` 给 agent 传参数。
+
+</details>
 
 <details>
 <summary><b>快捷键</b></summary>
@@ -97,6 +111,7 @@ texfleet stop && texfleet open
 | `⌘P` | `Ctrl-P` | 跳转到文件 |
 | `⇧⌘F` | `Ctrl-Shift-F` | 全项目搜索 |
 | `⌘J` | `Ctrl-J` | 在 PDF 中定位光标 |
+| `⌘K` | `Ctrl-K` | 用 AI 改写选中内容（或当前段落） |
 | `⌘/` · `⌘B` · `⌘I` | `Ctrl-/` · `Ctrl-B` · `Ctrl-I` | 注释 · `\textbf` · `\emph` |
 | 双击 PDF | | 跳转到对应源码行 |
 

@@ -31,7 +31,7 @@ import urllib.parse
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from texfleet import __version__, files, latex, projects
+from texfleet import __version__, agents, files, latex, projects
 from texfleet.config import State, get_token, path_in_home, write_json
 from texfleet.files import FsError
 from texfleet.remote import Hub, RemoteError, package_bytes
@@ -64,6 +64,7 @@ class App:
         self.sandbox = files.Sandbox(cfg["roots"], self.state.added)
         self.projects = projects.Projects(cfg, self.state)
         self.builder = latex.Builder()
+        self.ai = agents.AI(cfg)
         self.hub = Hub(cfg)
         self.started = time.time()
         self._static_cache = {}
@@ -228,7 +229,52 @@ class App:
             return projects.git_status(path)
         if route == ("GET", "/api/git/diff"):
             return {"diff": projects.git_diff(self.p(q, "repo"), self.p(q), q.get("rev", "HEAD"))}
+        if path.startswith("/api/ai/"):
+            try:
+                return self.ai_api(route, q, body)
+            except agents.AiError as e:
+                raise ApiError(e.status, e.msg)
         raise ApiError(404, f"no such endpoint: {method} {path}")
+
+    def ai_api(self, route, q: dict, body) -> object:
+        ai = self.ai
+        if route == ("GET", "/api/ai/agents"):
+            return {"enabled": ai.enabled, "agents": ai.agents(refresh=q.get("refresh") == "1")}
+        if route == ("POST", "/api/ai/run"):
+            req = {k: body.get(k) for k in ("agent", "mode", "action", "instruction", "selection",
+                                            "before", "after", "label", "log")}
+            for k in ("selection", "before", "after", "instruction", "label", "log"):
+                req[k] = str(req[k] or "")
+            req["main"] = self.main_of(body) if body.get("main") else ""
+            req["file"] = self.p(body, "file") if body.get("file") else ""
+            for k in ("line_from", "line_to"):
+                req[k] = int(body.get(k) or 0) or None
+            proj = self.p(body, "project") if body.get("project") else ""
+            req["cwd"] = os.path.dirname(req["main"]) if req["main"] else \
+                (proj or os.path.dirname(req["file"]) or "")
+            if not req["cwd"] or not os.path.isdir(req["cwd"]):
+                raise ApiError(400, "no paper, project or file given")
+            return ai.start(req).view()
+        if route == ("GET", "/api/ai/job"):
+            return ai.job(q.get("id", ""), int(q.get("since", "0") or 0))
+        if route == ("POST", "/api/ai/stop"):
+            ai.stop(str(body.get("id", "")))
+            return {"ok": True}
+        if route == ("GET", "/api/ai/session"):
+            main = self.main_of(q)
+            aid = q.get("agent", "")
+            adapter = None
+            try:
+                adapter = ai.adapter(aid)
+            except agents.AiError:
+                pass
+            return ai.sessions.describe(main, aid, adapter)
+        if route == ("POST", "/api/ai/session/reset"):
+            ai.sessions.save(self.main_of(body), str(body.get("agent", "")), None)
+            return {"ok": True}
+        if route == ("POST", "/api/ai/notes"):
+            return {"path": ai.notes(self.main_of(body))}
+        raise ApiError(404, f"no such endpoint: {route[0]} {route[1]}")
 
     def hub_api(self, method: str, path: str, body) -> object:
         if (method, path) == ("GET", "/hub/machines"):

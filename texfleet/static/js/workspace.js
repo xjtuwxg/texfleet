@@ -2,6 +2,7 @@
 
 import { Api } from './api.js';
 import { PDFView } from './pdfview.js';
+import { AI } from './ai.js';
 import { rememberRecent } from './home.js';
 import {
   h, clear, fill, toast, relTime, fmtSize, debounce, basename, dirname, joinPath, relPath, tildify, ext,
@@ -80,6 +81,7 @@ export class Workspace {
     this.tree.refresh();
     await this.setPaper(pick ? pick.main : null, { openMain: !store.get(`tabs.${this.key}`) });
     await this.restoreTabs();
+    this.ai.init();
     this.refreshGit();
     this.timers.push(setInterval(() => this.poll(), 2500));
     this.timers.push(setInterval(() => { if (this.visible()) { this.tree.refresh(true); this.refreshGit(true); } }, 15000));
@@ -94,6 +96,7 @@ export class Workspace {
   unmount() {
     this.disposed = true;
     this.saveAll(true);
+    this.ai && this.ai.dispose();
     this.timers.forEach(clearInterval);
     document.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('beforeunload', this.onUnload);
@@ -118,10 +121,11 @@ export class Workspace {
     this.banner = h('div', { class: 'banner-host' });
     this.editorHost = h('div', { class: 'editor-host' });
     this.viewerHost = h('div', { class: 'viewer-host hidden' });
+    this.ai = new AI(this);
     this.emptyHost = h('div', { class: 'empty-host' }, h('div', null,
       h('p', null, 'Open a file from the tree, or press ', h('kbd', null, `${modKey}P`), ' to find one.'),
       h('p', { class: 'dim' }, h('kbd', null, `${modKey}S`), ' save & build · ', h('kbd', null, `${modKey}↵`), ' build · ',
-        h('kbd', null, `${modKey}J`), ' show in PDF · double-click the PDF to jump to source')));
+        h('kbd', null, `${modKey}J`), ' show in PDF · ', h('kbd', null, `${modKey}K`), ' revise with AI · double-click the PDF to jump to source')));
     this.bottom = this.buildBottom();
     this.center = h('main', { class: 'ws-center' }, this.tabbar, this.banner,
       h('div', { class: 'editor-area' }, this.editorHost, this.viewerHost, this.emptyHost), this.bottom);
@@ -223,6 +227,7 @@ export class Workspace {
         'Shift-Tab': (cm) => cm.indentSelection('subtract'),
       },
     });
+    this.cm.on('cursorActivity', () => this.ai.onSelection());
     this.applySettings();
   }
 
@@ -454,7 +459,7 @@ export class Workspace {
       tab.savedGen = gen;
       tab.conflict = false;
       tab.deleted = false;
-      if (this.paperVersions && tab.path in this.paperVersions) this.paperVersions[tab.path] = r.version;
+      if (this.paperVersions && tab.path in this.paperVersions) { this.paperVersions[tab.path] = r.version; this.aiContextChanged(); }
       return true;
     } catch (e) {
       if (e.status === 409) {
@@ -518,6 +523,7 @@ export class Workspace {
       if (f in this.paperVersions && this.paperVersions[f] !== v && v) changed = f;
       this.paperVersions[f] = v;
     }
+    if (changed) this.aiContextChanged();
     const ownSave = this.tabs.some((t) => t.saving) || Date.now() - (this.lastSaveAt || 0) < 3000;
     if (changed && !ownSave && this.s.autoBuild && this.paper) {
       clearTimeout(this.autoBuildTimer);
@@ -537,6 +543,13 @@ export class Workspace {
       this.paperVersions = {};
       this.outlineData = d;
     } catch (e) { this.paperFiles = null; }
+    this.ai.refreshSession();
+  }
+
+  // The AI session's view of which paper files it has seen is shown in the AI tab and the outline.
+  aiContextChanged() {
+    clearTimeout(this.aiCtxTimer);
+    this.aiCtxTimer = setTimeout(() => this.ai.refreshSession(), 1500);
   }
 
   async reloadFromDisk(tab, { flash = true } = {}) {
@@ -770,6 +783,7 @@ export class Workspace {
   buildBottom() {
     this.problemsTab = h('button', { dataset: { tab: 'problems' }, onclick: () => this.toggleBottom('problems') }, 'Problems');
     this.logTab = h('button', { dataset: { tab: 'log' }, onclick: () => this.toggleBottom('log') }, 'Build log');
+    this.aiTab = h('button', { dataset: { tab: 'ai' }, onclick: () => this.toggleBottom('ai') }, '✦ AI');
     this.showBadboxes = store.get('problems.badbox', false);
     this.showWarnings = store.get('problems.warn', true);
     const filt = h('span', { class: 'bottom-filters' },
@@ -777,10 +791,10 @@ export class Workspace {
       h('label', null, h('input', { type: 'checkbox', checked: this.showBadboxes, onchange: (e) => { this.showBadboxes = e.target.checked; store.set('problems.badbox', this.showBadboxes); this.renderProblems(); this.markIssues(); } }), 'bad boxes'));
     this.problemsEl = h('div', { class: 'problems' });
     this.logEl = h('pre', { class: 'build-log' });
-    this.bottomBody = h('div', { class: 'bottom-body' }, this.problemsEl, this.logEl);
+    this.bottomBody = h('div', { class: 'bottom-body' }, this.problemsEl, this.logEl, this.ai.el);
     const handle = h('div', { class: 'bottom-handle' });
     const el = h('div', { class: 'bottom collapsed' }, handle,
-      h('div', { class: 'bottom-tabs' }, this.problemsTab, this.logTab, h('span', { class: 'spacer' }), filt,
+      h('div', { class: 'bottom-tabs' }, this.problemsTab, this.logTab, this.aiTab, h('span', { class: 'spacer' }), this.bottomFilters = filt,
         h('button', { class: 'icon-btn', title: 'Collapse', onclick: () => this.bottomEl.classList.add('collapsed') }, '▾')),
       this.bottomBody);
     this.bottomEl = el;
@@ -807,8 +821,12 @@ export class Workspace {
     this.bottomEl.classList.remove('collapsed');
     this.problemsTab.classList.toggle('active', tab === 'problems');
     this.logTab.classList.toggle('active', tab === 'log');
+    this.aiTab.classList.toggle('active', tab === 'ai');
     this.problemsEl.classList.toggle('hidden', tab !== 'problems');
     this.logEl.classList.toggle('hidden', tab !== 'log');
+    this.ai.el.classList.toggle('hidden', tab !== 'ai');
+    this.bottomFilters.classList.toggle('hidden', tab !== 'problems');
+    if (tab === 'ai') this.ai.refreshSession();
     if (tab === 'log') this.logEl.scrollTop = this.logEl.scrollHeight;
     this.cm.refresh();
   }
@@ -831,7 +849,9 @@ export class Workspace {
       this.problemsEl.append(h('div', { class: `problem ${i.severity}` + (inProject ? ' link' : ''), title: i.raw || i.message,
         onclick: inProject ? () => this.open(i.file, { line: i.line || 1 }) : null },
         h('span', { class: 'sev' }, i.severity === 'error' ? '✗' : i.severity === 'warning' ? '!' : '▭'),
-        h('span', { class: 'msg' }, i.message), h('span', { class: 'where dim' }, where)));
+        h('span', { class: 'msg' }, i.message), h('span', { class: 'where dim' }, where),
+        this.ai.ready && i.severity !== 'badbox' ? h('button', { class: 'btn small ai-fix', title: 'Let the AI agent fix this in the files',
+          onclick: (e) => { e.stopPropagation(); this.ai.fixIssue(i); } }, '✦ Fix') : null));
     }
   }
 
@@ -866,14 +886,31 @@ export class Workspace {
     fill(pane, 
       h('div', { class: 'pane-head' }, h('b', null, basename(this.paper)), words,
         h('button', { class: 'icon-btn', title: 'Refresh', onclick: () => this.refreshOutline() }, '↻')),
-      h('div', { class: 'outline' }, d.items.map((it) => h('div', { class: `ol-item lvl${it.level} ${it.kind}`,
-        title: `${relPath(it.file, this.project)}:${it.line}`, onclick: () => this.open(it.file, { line: it.line }) }, it.title || it.kind))),
+      h('div', { class: 'outline' }, this.outlineEls = d.items.map((it) => h('div', { class: `ol-item lvl${it.level} ${it.kind}`,
+        title: `${relPath(it.file, this.project)}:${it.line}`, onclick: () => this.open(it.file, { line: it.line }) },
+        h('span', { class: 'ol-title' }, it.title || it.kind)))),
       d.todos.length ? h('details', { class: 'todos', open: true }, h('summary', null, `TODOs (${d.todos.length})`),
         d.todos.map((t) => h('div', { class: 'todo', onclick: () => this.open(t.file, { line: t.line }), title: `${relPath(t.file, this.project)}:${t.line}` },
           h('span', { class: 'todo-kind' }, t.kind), ' ', t.text || h('span', { class: 'dim' }, relPath(t.file, this.project) + ':' + t.line)))) : null,
       h('details', { class: 'paper-files' }, h('summary', null, `Files in this paper (${d.files.length})`),
         d.files.map((f) => h('div', { class: 'todo', onclick: () => this.open(f) }, relPath(f, this.project)))));
     this.api.get('/wordcount', { main: this.paper }).then((r) => { words.textContent = `~${r.words.toLocaleString()} words`; }).catch(() => {});
+    this.outlineItems = d.items;
+    this.decorateOutline();
+  }
+
+  // Mark sections whose file the AI paper session has seen (and how often it revised them there).
+  decorateOutline() {
+    if (!this.outlineEls || !this.outlineItems) return;
+    const info = this.ai.outlineInfo(this.outlineItems);
+    const tips = { current: 'In the AI session, up to date', changed: 'Changed since the AI session saw it', new: 'Not yet seen by the AI session', none: 'Not yet seen by the AI session' };
+    this.outlineEls.forEach((el, i) => {
+      el.querySelectorAll('.ol-ctx, .ol-rev').forEach((x) => x.remove());
+      if (!info) return;
+      const x = info[i];
+      el.prepend(h('span', { class: `ol-ctx st-${x.status}`, title: tips[x.status] || '' }));
+      if (x.revised) el.append(h('span', { class: 'ol-rev', title: `Revised ${x.revised}× in this AI session` }, `✦${x.revised}`));
+    });
   }
 
   // ================================================================ search
@@ -1012,6 +1049,8 @@ export class Workspace {
       if (sel && !sel.includes('\n')) this.searchInput.value = sel;
     } else if (k === 'j' && !e.shiftKey) {
       e.preventDefault(); this.syncToPdf();
+    } else if (k === 'k' && !e.shiftKey) {
+      e.preventDefault(); this.ai.openPopover();
     }
   }
 
